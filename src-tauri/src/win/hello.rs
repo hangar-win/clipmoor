@@ -77,6 +77,10 @@ pub fn delete_credential() -> windows::core::Result<()> {
     KeyCredentialManager::DeleteAsync(&name)?.join()
 }
 
+pub fn available() -> bool {
+    KeyCredentialManager::IsSupportedAsync().and_then(|op| op.join()).unwrap_or(false)
+}
+
 pub fn sign(owner: isize, create: bool) -> Result<Vec<u8>, String> {
     match sign_raw(HWND(owner as _), create) {
         Ok(Ok(sig)) => Ok(sig),

@@ -11,4 +11,5 @@ export const capturePanelKeysService = (on: boolean) => invoke<void>('capture_pa
 export const setRecordingService = (on: boolean) => invoke<void>('set_recording', { on })
 export const onPanelKey = (cb: (k: PanelKey) => void): Promise<UnlistenFn> => listen<PanelKey>('panel-key', (e) => cb(e.payload))
 export const onPanelShown = (cb: () => void): Promise<UnlistenFn> => listen('panel-shown', () => cb())
+export const onPanelLocked = (cb: (locked: boolean) => void): Promise<UnlistenFn> => listen<boolean>('panel-locked', (e) => cb(e.payload))
 export const onPanelHidden = (cb: () => void): Promise<UnlistenFn> => listen('panel-hidden', () => cb())

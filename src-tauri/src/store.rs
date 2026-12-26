@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -7,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::classify::Kind;
 use crate::clip::ClipFormats;
 use crate::crypto::{self, CryptoError, ENC_V1, ItemKey, Keys};
+use crate::lockbox::LockBox;
+use crate::sensitive::{self, Sensitive};
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -88,6 +91,17 @@ ALTER TABLE groups_v2 RENAME TO groups;
 PRAGMA user_version = 2;
 COMMIT;";
 
+const SCHEMA_V3: &str = "BEGIN;
+ALTER TABLE items ADD COLUMN expires INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX items_expiring ON items (last_used) WHERE expires = 1;
+PRAGMA user_version = 3;
+COMMIT;";
+
+const SCHEMA_V4: &str = "BEGIN;
+CREATE TABLE lock_box (id INTEGER PRIMARY KEY CHECK (id = 1), data BLOB NOT NULL);
+PRAGMA user_version = 4;
+COMMIT;";
+
 const PREVIEW_CHARS: usize = 300;
 const SEARCH_BYTES: usize = 64 * 1024;
 const DAY: i64 = 86_400;
@@ -97,6 +111,7 @@ pub struct NewClip {
     pub kind: Kind,
     pub source: String,
     pub thumb: Option<Vec<u8>>,
+    pub sensitive: Option<Sensitive>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -109,6 +124,11 @@ pub struct ItemMeta {
     pub has_image: bool,
     #[serde(default)]
     pub own_lock: bool,
+    #[serde(default)]
+    pub sensitive: Option<Sensitive>,
+    /// The user removed the lock, so copying the same content again must not bring it back.
+    #[serde(default)]
+    pub cleared: bool,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +167,8 @@ pub struct Store {
     conn: Connection,
     pub lock_all: bool,
     vacuum_stamp: Option<PathBuf>,
+    /// Items the last unlock merged into another copy, so an id picked before the prompt still resolves.
+    merged: HashMap<i64, i64>,
 }
 
 fn search_text(plain: &str) -> Arc<str> {
@@ -207,11 +229,12 @@ fn set_meta_group(conn: &Connection, k: &Keys, id: i64, group: Option<i64>) -> R
     Ok(())
 }
 
-fn rekey(conn: &Connection, k: &Keys, id: i64, lock_all: bool) -> Result<()> {
+/// Returns the surviving id, which differs from `id` when the item was merged into another copy.
+fn rekey(conn: &Connection, k: &Keys, id: i64, lock_all: bool) -> Result<i64> {
     let (locked, old, meta) = read_meta(conn, k, id)?;
     let want = lock_all || meta.own_lock || group_locked(conn, meta.group)?;
     if want == locked {
-        return Ok(());
+        return Ok(id);
     }
     let (pinned, last_used, salt, blobs): (bool, i64, Vec<u8>, [Option<Vec<u8>>; 5]) = conn.query_row("SELECT pinned, last_used, salt, plain, html, rtf, png, thumb FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, [r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?])))?;
     let mut opened: [Option<Vec<u8>>; 5] = Default::default();
@@ -225,14 +248,16 @@ fn rekey(conn: &Connection, k: &Keys, id: i64, lock_all: bool) -> Result<()> {
         if !pinned {
             if last_used > other_used {
                 let (_, _, kept) = read_meta(conn, k, other)?;
-                let newer = ItemMeta { group: kept.group, own_lock: kept.own_lock, ..meta };
+                let cleared = kept.cleared || meta.cleared;
+                let sensitive = if cleared { None } else { meta.sensitive.or(kept.sensitive) };
+                let newer = ItemMeta { group: kept.group, own_lock: kept.own_lock || sensitive.is_some(), sensitive, cleared, ..meta };
                 let key = row_key(k, want, &other_salt)?;
                 let [plain, html, rtf, png, thumb] = opened.map(|b| b.map(|b| crypto::seal(&key, &b)));
                 let meta = crypto::seal(&key, &serde_json::to_vec(&newer)?);
-                conn.execute("UPDATE items SET last_used = ?2, enc_v = ?3, meta = ?4, plain = ?5, html = ?6, rtf = ?7, png = ?8, thumb = ?9 WHERE id = ?1", params![other, last_used, ENC_V1, meta, plain, html, rtf, png, thumb])?;
+                conn.execute("UPDATE items SET last_used = ?2, enc_v = ?3, meta = ?4, plain = ?5, html = ?6, rtf = ?7, png = ?8, thumb = ?9, expires = ?10 WHERE id = ?1", params![other, last_used, ENC_V1, meta, plain, html, rtf, png, thumb, sensitive == Some(Sensitive::Known)])?;
             }
             conn.execute("DELETE FROM items WHERE id = ?1", [id])?;
-            return Ok(());
+            return Ok(other);
         }
         tag = None;
     }
@@ -240,7 +265,7 @@ fn rekey(conn: &Connection, k: &Keys, id: i64, lock_all: bool) -> Result<()> {
     let [plain, html, rtf, png, thumb] = opened.map(|b| b.map(|b| crypto::seal(&key, &b)));
     let meta = crypto::seal(&key, &serde_json::to_vec(&meta)?);
     conn.execute("UPDATE items SET locked = ?2, dedup = ?3, enc_v = ?4, meta = ?5, plain = ?6, html = ?7, rtf = ?8, png = ?9, thumb = ?10 WHERE id = ?1", params![id, want, tag, ENC_V1, meta, plain, html, rtf, png, thumb])?;
-    Ok(())
+    Ok(id)
 }
 
 impl Store {
@@ -261,25 +286,56 @@ impl Store {
         if version < 2 {
             conn.execute_batch(SCHEMA_V2)?;
         }
-        Ok(Store { conn, lock_all: false, vacuum_stamp })
+        if version < 3 {
+            conn.execute_batch(SCHEMA_V3)?;
+        }
+        if version < 4 {
+            conn.execute_batch(SCHEMA_V4)?;
+        }
+        Ok(Store { conn, lock_all: false, vacuum_stamp, merged: HashMap::new() })
+    }
+
+    pub fn lock_box(&self) -> Result<LockBox> {
+        let data: Option<Vec<u8>> = self.conn.query_row("SELECT data FROM lock_box WHERE id = 1", [], |r| r.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_slice(&d)).transpose()?.unwrap_or_default())
+    }
+
+    /// `check` sees the box as it was read back; the old one stays in place unless it passes.
+    pub fn save_lock_box(&mut self, b: &LockBox, check: impl FnOnce(&LockBox) -> bool) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute("INSERT INTO lock_box (id, data) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET data = excluded.data", [serde_json::to_vec(b)?])?;
+        let saved: Vec<u8> = tx.query_row("SELECT data FROM lock_box WHERE id = 1", [], |r| r.get(0))?;
+        if !check(&serde_json::from_slice(&saved)?) {
+            return Err(StoreError::Crypto(CryptoError::Decrypt));
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn live_id(&self, id: i64) -> i64 {
+        self.merged.get(&id).copied().unwrap_or(id)
     }
 
     pub fn upsert_clip(&mut self, k: &Keys, c: &NewClip, now: i64) -> Result<i64> {
         let f = &c.formats;
-        let locked = self.lock_all && k.lock_root.is_some();
+        let lock_all = self.lock_all;
+        let locked = lock_all && k.lock_root.is_some();
+        let tx = self.conn.transaction()?;
         let tag = dedup_tag(k, locked, f.plain.as_deref().map(str::as_bytes), f.png.as_deref())?;
         let existing: Option<ExistingRow> = match &tag {
-            Some(t) => self.conn.query_row("SELECT id, salt, meta, html IS NOT NULL, rtf IS NOT NULL, png IS NOT NULL FROM items WHERE dedup = ?1", [t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, [r.get(3)?, r.get(4)?, r.get(5)?]))).optional()?,
+            Some(t) => tx.query_row("SELECT id, salt, meta, html IS NOT NULL, rtf IS NOT NULL, png IS NOT NULL FROM items WHERE dedup = ?1", [t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, [r.get(3)?, r.get(4)?, r.get(5)?]))).optional()?,
             None => None,
         };
-        let (salt, group, own_lock, stored) = match &existing {
+        let (salt, group, own_lock, marked, cleared, stored) = match &existing {
             Some((_, salt, meta, [html, rtf, png])) => {
                 let m = open_meta(&row_key(k, locked, salt)?, meta)?;
                 let subset = (f.html.is_none() || *html) && (f.rtf.is_none() || *rtf) && (f.png.is_none() || *png);
-                (salt.clone(), m.group, m.own_lock, subset.then_some(m))
+                (salt.clone(), m.group, m.own_lock, m.sensitive, m.cleared, subset.then_some(m))
             }
-            None => (crypto::new_salt().to_vec(), None, false, None),
+            None => (crypto::new_salt().to_vec(), None, false, None, false, None),
         };
+        let sensitive = if cleared { None } else { c.sensitive.or(marked) };
+        let expires = sensitive == Some(Sensitive::Known);
         let key = row_key(k, locked, &salt)?;
         let size = match (&f.plain, &f.png) {
             (Some(p), _) => p.chars().count() as u64,
@@ -288,25 +344,30 @@ impl Store {
         };
         let kind = stored.as_ref().map_or(c.kind, |m| m.kind);
         let has_image = f.png.is_some() || stored.as_ref().is_some_and(|m| m.has_image);
-        let meta = ItemMeta { kind, source: c.source.clone(), size, preview: f.plain.as_deref().unwrap_or("").chars().take(PREVIEW_CHARS).collect(), group, has_image, own_lock };
+        let meta = ItemMeta { kind, source: c.source.clone(), size, preview: f.plain.as_deref().unwrap_or("").chars().take(PREVIEW_CHARS).collect(), group, has_image, own_lock: own_lock || sensitive.is_some(), sensitive, cleared };
         let meta = crypto::seal(&key, &serde_json::to_vec(&meta)?);
         let seal = |b: Option<&[u8]>| b.map(|b| crypto::seal(&key, b));
         let (plain, html, rtf, png, thumb) = (seal(f.plain.as_deref().map(str::as_bytes)), seal(f.html.as_deref()), seal(f.rtf.as_deref()), seal(f.png.as_deref()), seal(c.thumb.as_deref()));
-        match existing {
+        let id = match existing {
             Some((id, ..)) => {
                 let sql = if stored.is_some() {
-                    "UPDATE items SET last_used = ?2, enc_v = ?3, meta = ?4, plain = COALESCE(?5, plain), html = COALESCE(?6, html), rtf = COALESCE(?7, rtf), png = COALESCE(?8, png), thumb = COALESCE(?9, thumb) WHERE id = ?1"
+                    "UPDATE items SET last_used = ?2, enc_v = ?3, meta = ?4, plain = COALESCE(?5, plain), html = COALESCE(?6, html), rtf = COALESCE(?7, rtf), png = COALESCE(?8, png), thumb = COALESCE(?9, thumb), expires = ?10 WHERE id = ?1"
                 } else {
-                    "UPDATE items SET last_used = ?2, enc_v = ?3, meta = ?4, plain = ?5, html = ?6, rtf = ?7, png = ?8, thumb = ?9 WHERE id = ?1"
+                    "UPDATE items SET last_used = ?2, enc_v = ?3, meta = ?4, plain = ?5, html = ?6, rtf = ?7, png = ?8, thumb = ?9, expires = ?10 WHERE id = ?1"
                 };
-                self.conn.execute(sql, params![id, now, ENC_V1, meta, plain, html, rtf, png, thumb])?;
-                Ok(id)
+                tx.execute(sql, params![id, now, ENC_V1, meta, plain, html, rtf, png, thumb, expires])?;
+                id
             }
             None => {
-                self.conn.execute("INSERT INTO items (last_used, locked, dedup, enc_v, salt, meta, plain, html, rtf, png, thumb) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)", params![now, locked, tag, ENC_V1, salt, meta, plain, html, rtf, png, thumb])?;
-                Ok(self.conn.last_insert_rowid())
+                tx.execute("INSERT INTO items (last_used, locked, dedup, enc_v, salt, meta, plain, html, rtf, png, thumb, expires) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)", params![now, locked, tag, ENC_V1, salt, meta, plain, html, rtf, png, thumb, expires])?;
+                let id = tx.last_insert_rowid();
+                self.merged.retain(|from, to| *from != id && *to != id);
+                id
             }
-        }
+        };
+        let id = if sensitive.is_some() && k.lock_root.is_some() { rekey(&tx, k, id, lock_all)? } else { id };
+        tx.commit()?;
+        Ok(id)
     }
 
     pub fn load_all(&self, k: &Keys) -> Result<Vec<Item>> {
@@ -335,8 +396,10 @@ impl Store {
                 Ok((mut meta, search)) => {
                     meta.group = meta.group.filter(|g| groups.iter().any(|(id, _)| id == g));
                     let in_locked_group = groups.iter().any(|&(g, l)| l && meta.group == Some(g));
-                    let locked_by = if !locked { None } else if self.lock_all { Some(LockSource::All) } else if in_locked_group { Some(LockSource::Group) } else { None };
                     out.locked_ok += usize::from(locked);
+                    // still unsealed until the next unlock, but it already counts as locked everywhere
+                    let locked = locked || meta.sensitive.is_some();
+                    let locked_by = if !locked { None } else if self.lock_all { Some(LockSource::All) } else if in_locked_group { Some(LockSource::Group) } else { None };
                     out.items.push(Item { id, last_used, pinned, locked, meta: Some(meta), search, locked_by, text_tag });
                 }
                 Err(StoreError::Sql(e)) => return Err(e.into()),
@@ -350,7 +413,12 @@ impl Store {
     }
 
     fn open_row(&self, key: &ItemKey, id: i64, meta: &[u8], cached: Option<Arc<str>>) -> Result<(ItemMeta, Option<Arc<str>>)> {
-        let meta = open_meta(key, meta)?;
+        let mut meta = open_meta(key, meta)?;
+        if meta.sensitive.is_some() {
+            meta.preview = sensitive::mask(&meta.preview, meta.size <= PREVIEW_CHARS as u64);
+            meta.has_image = false;
+            return Ok((meta, None));
+        }
         if cached.is_some() {
             return Ok((meta, cached));
         }
@@ -358,15 +426,24 @@ impl Store {
         Ok((meta, open_text(key, plain)?.map(|p| search_text(&p))))
     }
 
+    /// A sensitive item that is not sealed yet opens with the master key alone, so the unlock is required here.
+    fn content_key(&self, k: &Keys, id: i64) -> Result<ItemKey> {
+        let (_, key, meta) = read_meta(&self.conn, k, id)?;
+        if meta.sensitive.is_some() && k.lock_root.is_none() {
+            return Err(StoreError::Locked);
+        }
+        Ok(key)
+    }
+
     pub fn formats(&self, k: &Keys, id: i64) -> Result<ClipFormats> {
-        let (locked, salt, plain, html, rtf, png): (bool, Vec<u8>, _, _, _, _) = self.conn.query_row("SELECT locked, salt, plain, html, rtf, png FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?;
-        let key = row_key(k, locked, &salt)?;
+        let key = self.content_key(k, id)?;
+        let (plain, html, rtf, png) = self.conn.query_row("SELECT plain, html, rtf, png FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         Ok(ClipFormats { plain: open_text(&key, plain)?, html: open_blob(&key, html)?, rtf: open_blob(&key, rtf)?, png: open_blob(&key, png)? })
     }
 
     pub fn thumb(&self, k: &Keys, id: i64) -> Result<Option<Vec<u8>>> {
-        let (locked, salt, thumb): (bool, Vec<u8>, _) = self.conn.query_row("SELECT locked, salt, thumb FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-        open_blob(&row_key(k, locked, &salt)?, thumb)
+        let key = self.content_key(k, id)?;
+        open_blob(&key, self.conn.query_row("SELECT thumb FROM items WHERE id = ?1", [id], |r| r.get(0))?)
     }
 
     pub fn touch(&mut self, id: i64, now: i64) -> Result<()> {
@@ -398,6 +475,7 @@ impl Store {
     }
 
     pub fn set_group(&mut self, k: &Keys, item: i64, group: Option<i64>) -> Result<()> {
+        let item = self.live_id(item);
         let lock_all = self.lock_all;
         let tx = self.conn.transaction()?;
         set_meta_group(&tx, k, item, group)?;
@@ -413,10 +491,16 @@ impl Store {
         if k.lock_root.is_none() {
             return Err(StoreError::Locked);
         }
+        let id = self.live_id(id);
         let lock_all = self.lock_all;
         let tx = self.conn.transaction()?;
         let (_, key, mut m) = read_meta(&tx, k, id)?;
         m.own_lock = on;
+        m.cleared = !on;
+        if !on {
+            m.sensitive = None;
+            tx.execute("UPDATE items SET expires = 0 WHERE id = ?1", [id])?;
+        }
         write_meta(&tx, &key, id, &m)?;
         rekey(&tx, k, id, lock_all)?;
         tx.commit()?;
@@ -442,13 +526,20 @@ impl Store {
         let lock_all = self.lock_all;
         let tx = self.conn.transaction()?;
         let ids: Vec<i64> = tx.prepare("SELECT id FROM items ORDER BY last_used DESC, id DESC")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut merged = HashMap::new();
         for id in ids {
             match rekey(&tx, k, id, lock_all) {
                 Err(StoreError::Crypto(_) | StoreError::Json(_)) => {}
-                r => r?,
+                r => {
+                    let kept = r?;
+                    if kept != id {
+                        merged.insert(id, kept);
+                    }
+                }
             }
         }
         tx.commit()?;
+        self.merged = merged;
         Ok(())
     }
 
@@ -514,6 +605,10 @@ impl Store {
         Ok(aged + over)
     }
 
+    pub fn delete_expired(&mut self, now: i64) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM items WHERE expires = 1 AND last_used < ?1 AND pinned = 0", [now - DAY])?)
+    }
+
     pub fn delete_item(&mut self, id: i64) -> Result<()> {
         self.conn.execute("DELETE FROM items WHERE id = ?1", [id])?;
         Ok(())
@@ -550,8 +645,116 @@ mod tests {
     use super::*;
     use crate::crypto::{Keys, MasterKey};
 
+    impl Store {
+        pub fn sealed_plain(&self, id: i64) -> Vec<u8> {
+            self.conn.query_row("SELECT plain FROM items WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+        }
+    }
+
     fn clip(t: &str) -> NewClip {
-        NewClip { formats: ClipFormats { plain: Some(t.into()), ..Default::default() }, kind: Kind::Text, source: "notepad.exe".into(), thumb: None }
+        NewClip { formats: ClipFormats { plain: Some(t.into()), ..Default::default() }, kind: Kind::Text, source: "notepad.exe".into(), thumb: None, sensitive: None }
+    }
+
+    const TOKEN: &str = "ghp_16C7e42F292c6912E7710c838347Ae173f2a";
+    fn secret(t: &str) -> NewClip {
+        NewClip { sensitive: sensitive::detect(t), ..clip(t) }
+    }
+
+    #[test]
+    fn pending_sensitive_item_is_masked_and_needs_the_root() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut c = secret(TOKEN);
+        c.thumb = Some(vec![1]);
+        let id = s.upsert_clip(&locked_keys(), &c, 1).unwrap();
+        let item = s.load_all(&locked_keys()).unwrap().remove(0);
+        assert!(item.locked && item.search.is_none());
+        assert_eq!(item.meta.unwrap().preview, "ghp_••••3f2a");
+        assert!(matches!(s.formats(&locked_keys(), id), Err(StoreError::Locked)));
+        assert!(matches!(s.thumb(&locked_keys(), id), Err(StoreError::Locked)));
+        s.reconcile_all(&unlocked_keys()).unwrap();
+        assert!(s.load_all(&locked_keys()).unwrap()[0].meta.is_none());
+        let item = s.load_all(&unlocked_keys()).unwrap().remove(0);
+        assert!(item.locked && item.search.is_none());
+        assert_eq!(item.meta.unwrap().preview, "ghp_••••3f2a");
+        assert_eq!(s.formats(&unlocked_keys(), id).unwrap().plain.as_deref(), Some(TOKEN));
+    }
+
+    #[test]
+    fn sensitive_item_is_sealed_at_once_under_the_root_and_deduped() {
+        let mut s = Store::open_in_memory().unwrap();
+        let a = s.upsert_clip(&unlocked_keys(), &secret(TOKEN), 1).unwrap();
+        assert!(s.load_all(&locked_keys()).unwrap()[0].meta.is_none());
+        assert_eq!(s.upsert_clip(&unlocked_keys(), &secret(TOKEN), 2).unwrap(), a);
+        assert_eq!(s.load_all(&unlocked_keys()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn pending_copy_merged_by_the_unlock_still_resolves() {
+        let mut s = Store::open_in_memory().unwrap();
+        let k = unlocked_keys();
+        let sealed = s.upsert_clip(&k, &secret(TOKEN), 1).unwrap();
+        let pending = s.upsert_clip(&locked_keys(), &secret(TOKEN), 2).unwrap();
+        assert_ne!(pending, sealed);
+        s.reconcile_all(&k).unwrap();
+        assert_eq!((s.load_all(&k).unwrap().len(), s.live_id(pending), s.live_id(sealed)), (1, sealed, sealed));
+        s.set_item_locked(&k, pending, false).unwrap();
+        // the freed id is handed out again and must not lead to the old item
+        let reused = s.upsert_clip(&k, &clip("yeni"), 3).unwrap();
+        assert_eq!(s.live_id(reused), reused);
+    }
+
+    #[test]
+    fn unlocked_sensitive_item_stays_plain_when_copied_again() {
+        let mut s = Store::open_in_memory().unwrap();
+        let k = unlocked_keys();
+        let id = s.upsert_clip(&k, &secret(TOKEN), 1).unwrap();
+        s.set_item_locked(&k, id, false).unwrap();
+        for keys in [locked_keys(), unlocked_keys()] {
+            assert_eq!(s.upsert_clip(&keys, &secret(TOKEN), 2).unwrap(), id);
+            let items = s.load_all(&locked_keys()).unwrap();
+            assert_eq!(items.len(), 1);
+            assert!(!items[0].locked);
+            assert_eq!(items[0].meta.as_ref().unwrap().preview, TOKEN);
+        }
+        assert_eq!(s.delete_expired(3 * DAY).unwrap(), 0);
+    }
+
+    #[test]
+    fn only_known_unpinned_secrets_expire_a_day_after_last_use() {
+        let mut s = Store::open_in_memory().unwrap();
+        let k = unlocked_keys();
+        let sealed = s.upsert_clip(&k, &secret(TOKEN), 0).unwrap();
+        let used = s.upsert_clip(&k, &secret("AKIAIOSFODNN7EXAMPLE"), 0).unwrap();
+        s.touch(used, DAY).unwrap();
+        let pinned = s.upsert_clip(&k, &secret("xoxb-2048-4096-abcDEF123"), 0).unwrap();
+        s.set_pinned(&k, pinned, true).unwrap();
+        let guess = s.upsert_clip(&k, &secret("Kedi!2024Mavi"), 0).unwrap();
+        let plain = s.upsert_clip(&k, &clip("x"), 0).unwrap();
+        assert_eq!(s.delete_expired(DAY).unwrap(), 0);
+        assert_eq!(s.delete_expired(DAY + 1).unwrap(), 1);
+        let mut left: Vec<_> = s.load_all(&k).unwrap().iter().map(|i| i.id).collect();
+        left.sort_unstable();
+        assert_eq!(left, [used, pinned, guess, plain]);
+        assert!(!left.contains(&sealed));
+    }
+
+    #[test]
+    fn v2_database_keeps_items_after_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v2.db");
+        let k = Keys::new(MasterKey::generate());
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(SCHEMA_V1).unwrap();
+            conn.execute_batch(SCHEMA_V2).unwrap();
+            let salt = crypto::new_salt();
+            let key = row_key(&k, false, &salt).unwrap();
+            let meta = br#"{"kind":"text","source":"notepad.exe","size":4,"preview":"eski","group":null,"has_image":false}"#;
+            conn.execute("INSERT INTO items (last_used, enc_v, salt, meta, plain) VALUES (1, 1, ?1, ?2, ?3)", params![salt.to_vec(), crypto::seal(&key, meta), crypto::seal(&key, b"eski")]).unwrap();
+        }
+        let mut s = Store::open(&path).unwrap();
+        assert_eq!(s.delete_expired(9 * DAY).unwrap(), 0);
+        assert_eq!(s.load_all(&k).unwrap()[0].search.as_deref(), Some("eski"));
     }
 
     #[test]

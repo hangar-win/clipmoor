@@ -1,15 +1,24 @@
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
-const FIVE_MINUTES: Duration = Duration::from_secs(300);
-
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum UnlockDuration {
     EveryTime,
     FiveMinutes,
+    TenMinutes,
     #[default]
     WhileRunning,
+}
+
+impl UnlockDuration {
+    fn limit(self) -> Option<Duration> {
+        match self {
+            Self::FiveMinutes => Some(Duration::from_secs(300)),
+            Self::TenMinutes => Some(Duration::from_secs(600)),
+            Self::EveryTime | Self::WhileRunning => None,
+        }
+    }
 }
 
 pub struct UnlockWindow<R> {
@@ -27,7 +36,9 @@ impl<R> UnlockWindow<R> {
     }
 
     pub fn current(&mut self, now: Instant) -> Option<&R> {
-        if self.duration == UnlockDuration::FiveMinutes && self.root.as_ref().is_some_and(|(_, at)| now.saturating_duration_since(*at) >= FIVE_MINUTES) {
+        if let Some(limit) = self.duration.limit()
+            && self.root.as_ref().is_some_and(|(_, at)| now.saturating_duration_since(*at) >= limit)
+        {
             self.root = None;
         }
         self.root.as_ref().map(|(r, _)| r)
@@ -57,12 +68,15 @@ mod tests {
     fn root() -> [u8; 64] { [1u8; 64] }
 
     #[test]
-    fn five_minutes_expires() {
-        let t0 = Instant::now();
-        let mut w = UnlockWindow::new(UnlockDuration::FiveMinutes);
-        w.set(root(), t0);
-        assert!(w.current(t0 + Duration::from_secs(299)).is_some());
-        assert!(w.current(t0 + Duration::from_secs(301)).is_none());
+    fn five_and_ten_minutes_expire() {
+        for (duration, secs) in [(UnlockDuration::FiveMinutes, 300), (UnlockDuration::TenMinutes, 600)] {
+            let t0 = Instant::now();
+            let mut w = UnlockWindow::new(duration);
+            w.set(root(), t0);
+            w.after_use();
+            assert!(w.current(t0 + Duration::from_secs(secs - 1)).is_some());
+            assert!(w.current(t0 + Duration::from_secs(secs + 1)).is_none());
+        }
     }
 
     #[test]

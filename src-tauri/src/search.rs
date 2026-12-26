@@ -44,7 +44,7 @@ mod tests {
     use crate::store::{Item, ItemMeta};
 
     fn it(id: i64, text: &str, kind: Kind, pinned: bool, group: Option<i64>) -> Item {
-        Item { id, last_used: id, pinned, locked: false, search: Some(fold(text).into()), locked_by: None, text_tag: None, meta: Some(ItemMeta { kind, source: "code.exe".into(), size: 1, preview: text.into(), group, has_image: false, own_lock: false }) }
+        Item { id, last_used: id, pinned, locked: false, search: Some(fold(text).into()), locked_by: None, text_tag: None, meta: Some(ItemMeta { kind, source: "code.exe".into(), size: 1, preview: text.into(), group, has_image: false, own_lock: false, sensitive: None, cleared: false }) }
     }
     fn q(text: &str) -> Query { Query { text: text.into(), kind: None, group: GroupFilter::All, source: None } }
     fn from(mut item: Item, source: &str) -> Item {

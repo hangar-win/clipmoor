@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { activateItemService, deleteHistoryService, deleteItemService, getItemImageService, getItemTextService, getRecentSourcesService, listItemsService, moveToGroupService, pinItemsService, onItemsChanged, setLockedService, togglePinService } from '@/services/items'
+import { activateItemService, copyTextService, deleteHistoryService, deleteItemService, getItemImageService, getItemTextService, getRecentSourcesService, listItemsService, moveToGroupService, pinItemsService, onItemsChanged, setLockedService, togglePinService } from '@/services/items'
 import { createGroupService, deleteGroupService, listGroupsService, renameGroupService } from '@/services/groups'
 import { getAppInfoService, getSettingsService, onLockError, onSettingsChanged, openSettingsService, setKeepOpenService } from '@/services/settings'
-import { capturePanelKeysService, dragPanelService, hidePanelService, onPanelHidden, onPanelKey, onPanelShown, panelPaintedService, setPanelGeometryService, setPanelInputService } from '@/services/panel'
+import { capturePanelKeysService, dragPanelService, hidePanelService, onPanelHidden, onPanelKey, onPanelLocked, onPanelShown, panelPaintedService, setPanelGeometryService, setPanelInputService } from '@/services/panel'
 import { size } from '@/lib/constants.stylex'
 import type { GroupView } from '@/types/services/groups'
 import type { GroupFilter, ItemView, Kind, PasteMode, Query } from '@/types/services/items'
@@ -10,6 +10,7 @@ import type { DragPhase } from '@/types/services/panel'
 import type { Settings } from '@/types/services/settings'
 import { INITIAL_QUERY, cycleKind, emptyText, expand, openSourceMenu, pickSource, reduce, requery, shown as onShown, sourceOptions, toggleFilters, withItems, withSources, type Effect, type PanelState } from '@/utils/panel-state'
 import { DEFAULT_SHORTCUTS } from '@/utils/shortcuts'
+import { useUnlockAsk } from '@/components/unlock/use-unlock-ask'
 import { layoutById } from './layouts'
 import { useThumbs } from './use-thumbs'
 import { usePreview } from './use-preview'
@@ -42,6 +43,15 @@ export function usePanelController() {
   menuRef.current = menu
   const keepOpenRef = useRef(false)
   const visible = useRef(false)
+  const { ask, closeAsk } = useUnlockAsk()
+  // blank while the whole history is locked, so nothing shows behind the password question
+  const [gated, setGated] = useState(false)
+  const gate = useRef({ locked: false, gated: false })
+  const setGate = (locked: boolean) => {
+    const on = locked && (gate.current.gated || !visible.current)
+    gate.current = { locked, gated: on }
+    setGated(on)
+  }
   keepOpenRef.current = keepOpen
   const layout = layoutById(layoutId)
   const layoutRef = useRef(layout)
@@ -78,7 +88,10 @@ export function usePanelController() {
     else if (effect?.type === 'hide') hidePanelService().catch(console.error)
     else if (effect?.type === 'pin') togglePinService(effect.id).catch(console.error)
     else if (effect?.type === 'refetch') refetch(ref.current.query)
-    else if (effect?.type === 'collapse') {
+    else if (effect?.type === 'copyText') {
+      copyTextService(effect.text).catch(console.error)
+      if (effect.refetch) refetch(ref.current.query)
+    } else if (effect?.type === 'collapse') {
       showPreview(null)
       setMenu(null)
       capturePanelKeysService(false).catch(console.error)
@@ -101,8 +114,10 @@ export function usePanelController() {
     refetch(ref.current.query)
     refetchFilters()
     getSettingsService().then(applySettings, console.error)
+    getAppInfoService().then((i) => setGate(i.panelLocked), console.error)
     const subs = [
-      onPanelKey((k) => (menuRef.current && k.type === 'esc' ? setMenu(null) : apply(reduce(ref.current, k, { nav: layoutRef.current.nav, keepOpen: keepOpenRef.current })))),
+      onPanelLocked(setGate),
+      onPanelKey((k) => gate.current.gated ? k.type === 'esc' && void hidePanelService().catch(console.error) : (menuRef.current && k.type === 'esc' ? setMenu(null) : apply(reduce(ref.current, k, { nav: layoutRef.current.nav, keepOpen: keepOpenRef.current })))),
       onPanelShown(() => {
         requestAnimationFrame(() => requestAnimationFrame(() => panelPaintedService().catch(console.error)))
         visible.current = true
@@ -118,6 +133,7 @@ export function usePanelController() {
       }),
       onPanelHidden(() => {
         visible.current = false
+        setGate(gate.current.locked)
         setMenu(null)
         if (ref.current.sourceMenu !== undefined || ref.current.collapsed) commit(expand({ ...ref.current, sourceMenu: undefined }))
       }),
@@ -138,7 +154,7 @@ export function usePanelController() {
     setPanelGeometryService(geometry).catch(console.error)
   }, [geometry.width, geometry.height, geometry.align])
 
-  const dialogOpen = dialog !== null
+  const dialogOpen = dialog !== null || ask !== null
   useEffect(() => {
     if (!dialogOpen) return
     setPanelInputService(true).catch(console.error)
@@ -168,6 +184,9 @@ export function usePanelController() {
     dialog,
     dragging,
     notice,
+    gated,
+    ask,
+    closeAsk,
     keepOpen,
     shortcuts,
     menu,

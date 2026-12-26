@@ -1433,12 +1433,12 @@
     },
     "panel-w": {
       "$type": "dimension",
-      "$value": "448px",
+      "$value": "380px",
       "$description": "List/Compact panel window (fixed)."
     },
     "panel-h": {
       "$type": "dimension",
-      "$value": "640px",
+      "$value": "520px",
       "$description": "List/Compact panel window (fixed)."
     },
     "shelf-w": {

@@ -54,6 +54,19 @@ describe('panelState', () => {
   test('select all on empty query selects nothing', () => {
     expect(reduce(typed(''), { type: 'selectAll' }).state.textSelected).toBeFalsy()
   })
+  test('copy takes the selected search text and leaves it there', () => {
+    const s = typed('foo bar', { textSelected: true })
+    expect(reduce(s, { type: 'copyText', cut: false })).toEqual({ state: s, effect: { type: 'copyText', text: 'foo bar', refetch: false } })
+  })
+  test('cut takes the selected search text, clears it and refetches', () => {
+    const r = reduce(typed('foo bar', { textSelected: true }), { type: 'copyText', cut: true })
+    expect(r.state).toMatchObject({ query: { text: '' }, textSelected: false })
+    expect(r.effect).toEqual({ type: 'copyText', text: 'foo bar', refetch: true })
+  })
+  test('copy and cut without a selection do nothing, even in the source menu', () => {
+    for (const s of [typed('foo'), typed(''), typed('foo', { sourceMenu: 0 })])
+      for (const cut of [false, true]) expect(reduce(s, { type: 'copyText', cut })).toEqual({ state: s })
+  })
   test('backspace and delete word clear a selected query', () => {
     const s = typed('foo bar', { textSelected: true })
     expect(reduce(s, { type: 'backspace' }).state).toMatchObject({ query: { text: '' }, textSelected: false })
@@ -134,7 +147,7 @@ describe('panelState', () => {
   })
   const withSrc = (extra: Partial<PanelState> = {}): PanelState => ({ ...st(), sources: ['Code.exe', 'explorer.exe', 'floorp.exe'], ...extra })
   test('the source shortcut opens the menu on the current source and closes the preview', () => {
-    expect(reduce(withSrc({ preview: true }), { type: 'sourceMenu' }).state).toMatchObject({ sourceMenu: 0, preview: false })
+    expect(reduce(withSrc({ preview: true }), { type: 'sourceMenu' }).state).toMatchObject({ sourceMenu: 0, preview: false, filters: true })
     const filtered = withSrc({ query: { ...st().query, source: 'EXPLORER.EXE' } })
     expect(reduce(filtered, { type: 'sourceMenu' }).state.sourceMenu).toBe(2)
   })
@@ -208,6 +221,7 @@ describe('panelState', () => {
     expect(shown(r.state, false).state.filters).toBe(false)
     expect(shown(r.state, true).state.filters).toBe(true)
     expect(toggleFilters(toggleFilters(st())).filters).toBe(false)
+    expect(toggleFilters({ ...st(), filters: true, sourceMenu: 1 })).toMatchObject({ filters: false, sourceMenu: undefined })
   })
   test('pins come first so the selection and quick numbers follow what is shown', () => {
     const items = [mk(1), { ...mk(2), pinned: true }, mk(3)]

@@ -15,6 +15,7 @@ export type PanelKey =
   | { type: 'backspace' }
   | { type: 'deleteWord' }
   | { type: 'selectAll' }
+  | { type: 'copyText'; cut: boolean }
   | { type: 'tab'; back: boolean }
   | { type: 'togglePreview' }
   | { type: 'sourceMenu' }

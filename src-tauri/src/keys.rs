@@ -28,6 +28,7 @@ pub enum PanelKey {
     Backspace,
     DeleteWord,
     SelectAll,
+    CopyText { cut: bool },
     Tab { back: bool },
     TogglePreview,
     SourceMenu,
@@ -130,9 +131,11 @@ const VK_RIGHT: u32 = 0x27;
 const VK_DOWN: u32 = 0x28;
 const VK_DELETE: u32 = 0x2E;
 const VK_A: u32 = 0x41;
+const VK_C: u32 = 0x43;
 const VK_K: u32 = 0x4B;
 const VK_V: u32 = 0x56;
 const VK_P: u32 = 0x50;
+const VK_X: u32 = 0x58;
 const VK_LWIN: u32 = 0x5B;
 const VK_RWIN: u32 = 0x5C;
 const MODIFIERS: [u32; 11] = [VK_SHIFT, VK_CONTROL, VK_MENU, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, VK_LWIN, VK_RWIN];
@@ -407,6 +410,7 @@ impl HookState {
             VK_BACK if command => PanelKey::DeleteWord,
             VK_BACK => PanelKey::Backspace,
             VK_A if command => PanelKey::SelectAll,
+            VK_C | VK_X if command && !shift => PanelKey::CopyText { cut: vk == VK_X },
             VK_V if command => return HookAction::PasteText,
             VK_TAB => PanelKey::Tab { back: shift },
             VK_LEFT => PanelKey::Left,
@@ -965,7 +969,7 @@ mod tests {
     #[test]
     fn unused_ctrl_chords_pass_with_panel_open() {
         let mut h = open_panel();
-        passes_untouched(&mut h, &[0xA2, 0x43]);
+        passes_untouched(&mut h, &[0xA2, 0x53]);
         passes_untouched(&mut h, &[0xA2, 0xA0, 0x1B]);
         passes_untouched(&mut h, &[0xA2, 0x1B]);
     }
@@ -1037,9 +1041,31 @@ mod tests {
     #[test]
     fn other_ctrl_letters_still_pass() {
         let mut h = open_panel();
-        for vk in [0x43, 0x58, 0x5A, 0x46] {
+        for vk in [0x5A, 0x46] {
             passes_untouched(&mut h, &[0xA2, vk]);
         }
+        for vk in [0x43, 0x58] {
+            passes_untouched(&mut h, &[0xA2, 0xA0, vk]);
+        }
+    }
+
+    #[test]
+    fn ctrl_c_and_ctrl_x_stay_in_the_panel() {
+        for (vk, cut) in [(0x43, false), (0x58, true)] {
+            let mut h = open_panel();
+            h.decide(d(0xA2));
+            assert_eq!(h.decide(d(vk)), HookAction::Forward(PanelKey::CopyText { cut }));
+            assert_eq!(h.decide(d(vk)), HookAction::Swallow);
+            assert_eq!(h.decide(u(vk)), HookAction::Swallow);
+        }
+    }
+
+    #[test]
+    fn a_shortcut_bound_to_ctrl_c_wins_over_copying_the_search() {
+        let mut h = open_panel();
+        h.set_shortcuts(Shortcuts { pin: chord(0x43, Mods::CTRL), ..Shortcuts::default() });
+        h.decide(d(0xA2));
+        assert_eq!(h.decide(d(0x43)), HookAction::Forward(PanelKey::Pin));
     }
 
     #[test]
@@ -1047,7 +1073,7 @@ mod tests {
         let mut h = open_panel();
         h.decide(d(0xA2));
         h.decide(d(0xA5));
-        for vk in [0x41, 0x56, 0x51] {
+        for vk in [0x41, 0x43, 0x56, 0x58, 0x51] {
             assert_eq!(h.decide(d(vk)), HookAction::Translate, "{vk:#x}");
             h.decide(u(vk));
         }
@@ -1063,6 +1089,11 @@ mod tests {
         passes_untouched(&mut h, &[0xA2, 0x41]);
         passes_untouched(&mut h, &[0xA2, 0x08]);
         passes_untouched(&mut h, &[0xA2, 0x56]);
+        passes_untouched(&mut h, &[0xA2, 0x43]);
+        passes_untouched(&mut h, &[0xA2, 0x58]);
+        h.set_released(Release::Dialog, false);
+        h.set_panel_open(false);
+        passes_untouched(&mut h, &[0xA2, 0x58]);
     }
     #[test]
     fn ctrl_comma_is_not_bound() {

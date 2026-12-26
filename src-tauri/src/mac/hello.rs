@@ -36,6 +36,10 @@ fn authenticate() -> Result<(), String> {
     verdict(rx.recv().unwrap_or(Some(LAError::SystemCancel.0)))
 }
 
+pub fn available() -> bool {
+    unsafe { LAContext::new().canEvaluatePolicy_error(LAPolicy::DeviceOwnerAuthentication) }.is_ok()
+}
+
 pub fn sign(_owner: isize, create: bool) -> Result<Vec<u8>, String> {
     let stored = keywrap::get(ACCOUNT).map_err(|e| format!("keychain: {e}"))?;
     if stored.is_none() && !create {

@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::app::{self, Core, lock, now};
-use crate::clip::write_plan;
+use crate::clip::{ClipFormats, write_plan};
 use crate::event;
 use crate::keys::{PasteMode, mode_for};
 use crate::settings::Settings;
@@ -24,16 +24,27 @@ fn sends_paste(mode: PasteMode) -> bool {
     mode != PasteMode::Copy
 }
 
+fn write_own(app: &AppHandle, formats: &ClipFormats, mode: PasteMode, private: bool) -> Result<(), String> {
+    let state = app.state::<Mutex<Core>>();
+    lock(&state).note_own_write(formats);
+    let seq = clipboard::write(&write_plan(formats, mode, private)).map_err(|e| e.to_string())?;
+    lock(&state).own_seq = Some(seq);
+    Ok(())
+}
+
+pub fn copy_text(app: &AppHandle, text: String) -> Result<(), String> {
+    write_own(app, &ClipFormats { plain: Some(text), ..Default::default() }, PasteMode::Copy, false)
+}
+
 pub fn activate(app: &AppHandle, id: i64, mode: Option<PasteMode>) -> Result<(), String> {
     let mode = resolve_mode(mode, || app.state::<hook::HookHandle>().mods());
-    let (formats, locked) = app::with_unlock(app, |c| Ok((c.store.formats(&c.keys, id)?, c.items.iter().any(|i| i.id == id && i.locked))))?;
-    let plan = write_plan(&formats, mode, locked);
-    let state = app.state::<Mutex<Core>>();
-    lock(&state).note_own_write(&formats);
-    let seq = clipboard::write(&plan).map_err(|e| e.to_string())?;
+    let (id, formats, locked) = app::with_unlock(app, |c| {
+        let id = c.store.live_id(id);
+        Ok((id, c.store.formats(&c.keys, id)?, c.items.iter().any(|i| i.id == id && i.locked)))
+    })?;
+    write_own(app, &formats, mode, locked)?;
     let close = {
-        let mut core = lock(&state);
-        core.own_seq = Some(seq);
+        let mut core = app::core(app);
         if let Err(e) = core.store.touch(id, now()).and_then(|_| core.reload()) {
             eprintln!("touch failed: {e}");
         }

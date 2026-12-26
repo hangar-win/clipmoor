@@ -1,24 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogInput, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { border, fontSize, fontWeight, lineHeight, size, space } from '@/lib/constants.stylex'
+import { fontWeight, space } from '@/lib/constants.stylex'
 import { t } from '@/lib/locale'
 import type { ItemView } from '@/types/services/items'
 import type { GroupView } from '@/types/services/groups'
 import type { GroupDialog } from './use-panel-controller'
-import { ink, radius } from '@/tokens.stylex'
 
 const m = stylex.create({
   fill: { display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 },
   name: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   current: { fontWeight: fontWeight.titleStrong },
   form: { display: 'flex', flexDirection: 'column', gap: space.s12 },
-  input: {
-    height: size.controlLg, paddingInline: space.s12, borderWidth: border.stroke, borderStyle: 'solid', borderColor: ink.frame, borderRadius: radius.control, backgroundColor: 'transparent', color: ink.text, fontSize: fontSize.body, lineHeight: lineHeight.body,
-    outlineStyle: { default: 'none', ':focus-visible': 'solid' }, outlineWidth: border.strokeRing, outlineColor: ink.focusRing, outlineOffset: border.offsetFocus,
-  },
 })
 
 function useTarget<T>(find: (el: HTMLElement) => T | null, shown: number) {
@@ -118,7 +113,7 @@ export function GroupDialogs({ dialog, onClose, onCreate, onRename, onDelete, on
         <DialogTitle>{title}</DialogTitle>
         {hint && <DialogDescription>{hint}</DialogDescription>}
         <form onSubmit={submit} {...stylex.props(m.form)}>
-          {!confirm && <input autoFocus aria-label={t('groupName')} placeholder={t('groupName')} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} {...stylex.props(m.input)} />}
+          {!confirm && <DialogInput autoFocus aria-label={t('groupName')} placeholder={t('groupName')} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />}
           <DialogFooter>
             <Button onClick={onClose}>{t('cancel')}</Button>
             <Button type="submit" variant="primary" autoFocus={confirm}>{t(dialog?.type === 'new' ? 'create' : dialog?.type === 'rename' ? 'save' : 'delete')}</Button>

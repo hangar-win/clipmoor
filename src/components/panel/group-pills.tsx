@@ -11,8 +11,8 @@ import { border, fontSize, fontWeight, lineHeight, size, space } from '@/lib/con
 export const DRAG_TYPE = 'application/x-clipmoor-item'
 
 const s = stylex.create({
-  row: { display: 'flex', flexWrap: 'wrap', gap: space.s6, paddingBottom: space.s12, borderBottomWidth: border.stroke, borderBottomStyle: 'solid', borderBottomColor: ink.hairline },
-  inline: { flexWrap: 'nowrap', paddingBottom: 0, borderBottomWidth: 0, overflowX: 'auto', scrollbarWidth: 'none' },
+  row: { display: 'flex', flexWrap: 'wrap', gap: space.s6 },
+  inline: { flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none' },
   fixed: { flexShrink: 0 },
   pill: { display: 'flex', alignItems: 'center', gap: space.s5, maxWidth: 160, height: size.controlSm, paddingBlock: space.s3, paddingInline: space.s9, borderWidth: border.stroke, borderStyle: 'solid', borderColor: ink.frame, borderRadius: radius.control, fontSize: fontSize.control, lineHeight: lineHeight.control, color: ink.textControl, cursor: 'default', backgroundColor: { default: null, ':hover': ink.strip } },
   name: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },

@@ -39,6 +39,10 @@ export function chipLabel(item: ItemView, now: number) {
 
 export const oneLine = (preview: string | null) => (preview ?? '').replace(/\s+/g, ' ').trim()
 
+// The backend sends at most this many characters of an item (PREVIEW_CHARS in store.rs).
+const PREVIEW_CHARS = 300
+export const isCut = ({ size, preview }: ItemView) => Array.from(preview ?? '').length >= PREVIEW_CHARS && (size ?? 0) > PREVIEW_CHARS
+
 export const kindName = (item: ItemView) => t(item.kind ?? 'locked')
 
 export const itemMeta = (item: ItemView, now: number, withSource = false) => [kindName(item), chipLabel(item, now).time, withSource && item.source ? sourceName(item.source) : ''].filter(Boolean).join(' · ')

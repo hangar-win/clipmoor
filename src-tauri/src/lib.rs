@@ -7,7 +7,9 @@ pub mod crypto;
 mod keys;
 pub mod search;
 pub mod lock;
+pub mod lockbox;
 mod paste_flow;
+pub mod sensitive;
 pub mod placement;
 mod settings;
 pub mod store;
@@ -31,6 +33,8 @@ pub mod event {
     pub const ITEMS_CHANGED: &str = "items-changed";
     pub const SETTINGS_CHANGED: &str = "settings-changed";
     pub const LOCK_ERROR: &str = "lock-error";
+    pub const UNLOCK_ASK: &str = "unlock-ask";
+    pub const PANEL_LOCKED: &str = "panel-locked";
     pub const PANEL_KEY: &str = "panel-key";
     pub const PANEL_SHOWN: &str = "panel-shown";
     pub const PANEL_HIDDEN: &str = "panel-hidden";
@@ -87,7 +91,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::list_items, commands::activate, commands::item_image, commands::hide_panel, commands::panel_painted, commands::drag_panel, commands::set_panel_geometry, commands::capture_panel_keys, commands::item_text, commands::toggle_pin, commands::pin_items, commands::list_groups, commands::create_group, commands::rename_group, commands::delete_group, commands::move_to_group, commands::panel_input, commands::preview_item, commands::place_preview, commands::set_locked, commands::get_settings, commands::save_settings, commands::set_keep_open,commands::delete_item, commands::delete_history, commands::delete_all, commands::recent_sources, commands::app_info, commands::set_autostart, commands::open_settings, commands::open_windows_clipboard_settings, commands::set_recording, update::update_state, update::check_update, update::install_update])
+        .invoke_handler(tauri::generate_handler![commands::list_items, commands::activate, commands::copy_text, commands::item_image, commands::hide_panel, commands::panel_painted, commands::drag_panel, commands::set_panel_geometry, commands::capture_panel_keys, commands::item_text, commands::toggle_pin, commands::pin_items, commands::list_groups, commands::create_group, commands::rename_group, commands::delete_group, commands::move_to_group, commands::panel_input, commands::preview_item, commands::place_preview, commands::set_locked, commands::get_settings, commands::save_settings, commands::set_keep_open,commands::delete_item, commands::delete_history, commands::delete_all, commands::recent_sources, commands::app_info, commands::set_autostart, commands::open_settings, commands::open_windows_clipboard_settings, commands::set_recording, commands::answer_password, commands::answer_hello, commands::cancel_unlock, commands::set_lock_method, update::update_state, update::check_update, update::install_update])
         .run(tauri::generate_context!());
     if let Err(e) = ran {
         platform::fatal(&e.to_string());

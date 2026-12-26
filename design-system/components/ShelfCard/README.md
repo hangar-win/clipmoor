@@ -4,6 +4,8 @@ The vertical card of the Shelf layout. It shows the type name, a Ctrl-number hin
 
 **States.** Selected takes the ring. ←/→ move the selection. Ctrl+1…9 paste the card directly.
 
+**Card buttons.** As on ListCard, in the top right corner over the `Ctrl N` hint.
+
 **Consumer provides** type, type name, index 1–9 (omit the hint from 10 on), content, time, and the swatch or thumbnail.
 
 **Don't** colour the type name (the screenshot did; the band carries the hue).

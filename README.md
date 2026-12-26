@@ -12,7 +12,7 @@ An encrypted clipboard history for Windows 10/11 that replaces Win+V.
 - **Three layouts plus a compact mode:** List, Shelf (a horizontal strip of cards) and Palette (a list with a detail pane). Compact mode shows one line per item.
 - **Detects each item's type automatically:** text, image, link, colour or code. Each type gets its own colour band.
 - **Pins and pin groups.** Pinned items never expire. Put them in named groups by dragging a card onto a group pill, or with right-click → Move to group.
-- **Search and filters.** Typing searches straight away. Tab cycles the type filter, and Ctrl+K filters by source app.
+- **Search and filters.** Typing searches straight away. The filter button opens type, group and source filters; Tab cycles the type and Ctrl+K picks the source app.
 - **Image preview** in a separate window (Ctrl+Space).
 - **Quick numbers.** Ctrl+1–9 pastes one of the first nine visible items.
 - **Plain paste** drops formatting (HTML, RTF and images) and pastes only the text.
@@ -43,7 +43,8 @@ An encrypted clipboard history for Windows 10/11 that replaces Win+V.
 - **Local only.** No account, no network access, no analytics. Data is stored in `%LOCALAPPDATA%\app.clipmoor`.
 - **Encrypted at rest.** Every item is sealed with AES-256-GCM using its own key, derived with HKDF-SHA512 from a 512-bit master key. Duplicates are detected with a keyed HMAC, never with the plain content.
 - **Master key protection.** The master key is wrapped by an RSA key in the TPM (Microsoft Platform Crypto Provider). If no TPM is available, DPAPI under your Windows account wraps it instead. Settings → Security shows which method is in use. If the key is lost, for example because the TPM was reset or Windows was reinstalled, the history cannot be recovered.
-- **Windows Hello locks.** You can lock a single item, a whole pin group, or all history. A locked item's key is derived from the master key plus a Windows Hello signature, so it can't be decrypted without Hello. How long an unlock lasts is configurable: ask every time, 5 minutes, or while the app runs. Items lock again on Win+L, sleep and session change unless you turn that off.
+- **Locks.** You can lock a single item, a whole pin group, or all history, and open them with Windows Hello, a Clipmoor password, or either one. A locked item's key needs the master key plus a lock key that only a Windows Hello signature or the password (Argon2id, 64 MiB) can open, so it can't be decrypted without one of them. The password is never stored and can't be recovered; wrong tries wait longer each time, up to 15 minutes. How long an unlock lasts is configurable: ask every time, 5 minutes, 10 minutes, or while the app runs. Items lock again on Win+L, sleep and session change unless you turn that off.
+- **Sensitive items lock themselves.** API keys, tokens, private keys, connection strings with a password and text that looks like a password are masked in the panel and need an unlock to paste. Until your first unlock after a lock or restart they are sealed with the master key only; the unlock adds the lock key. Certain matches are deleted 1 day after last use unless pinned. Detection is by shape, so simple passwords are missed. You can turn it off in Settings → Security, and it stays off where neither Windows Hello nor a Clipmoor password is set up.
 - **Kept out of Windows clipboard history.** When you paste a locked item, Clipmoor marks it so that Windows clipboard history and clipboard monitors skip it. If Windows clipboard history is turned on, the Security page warns you, because Windows keeps its own unencrypted copies.
 - **Excluded apps.** Anything copied from apps on this list is never saved, matched by process name. You can also pause capture from the tray icon.
 
@@ -63,7 +64,7 @@ All of these can be changed in Settings → Shortcuts.
 | Close | Esc |
 | Quick number | Ctrl+1–9 |
 
-These keys can't be changed: the arrow keys (move the selection), Home/End, Tab and Shift+Tab (cycle the type filter), Backspace, and typing (search). A mouse click pastes, and right-click opens the item menu.
+These keys can't be changed: the arrow keys (move the selection), Home/End, Tab and Shift+Tab (cycle the type filter), Backspace, typing (search), and Ctrl+A/C/X/V, which select, copy, cut and paste the search text. A mouse click pastes, and right-click opens the item menu.
 
 ## Install
 

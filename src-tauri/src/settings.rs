@@ -91,6 +91,7 @@ pub struct Settings {
     pub unlock_duration: UnlockDuration,
     pub relock_on_session_change: bool,
     pub lock_all_history: bool,
+    pub lock_sensitive: bool,
     pub panel_position: PanelPosition,
     pub theme: Theme,
     pub excluded_apps: Vec<String>,
@@ -112,6 +113,7 @@ impl Default for Settings {
             unlock_duration: UnlockDuration::WhileRunning,
             relock_on_session_change: true,
             lock_all_history: false,
+            lock_sensitive: true,
             panel_position: PanelPosition::Caret,
             theme: Theme::System,
             excluded_apps: Vec::new(),
@@ -332,7 +334,7 @@ mod tests {
     fn defaults_match_design() {
         let s = Settings::default();
         assert_eq!((s.history_max_items, s.history_max_days, s.takeover, s.close_on_paste, s.relock_on_session_change), (500, 30, true, true, true));
-        assert!(!s.lock_all_history);
+        assert!(!s.lock_all_history && s.lock_sensitive);
         assert_eq!((s.unlock_duration, s.panel_position, s.theme), (UnlockDuration::WhileRunning, PanelPosition::Caret, Theme::System));
         assert_eq!((s.layout.as_str(), s.compact), ("list", false));
     }

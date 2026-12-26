@@ -1,7 +1,8 @@
-use crate::app::{Core, core, now, with_unlock};
+use crate::app::{self, Core, Refused, core, now, with_unlock};
 use crate::classify::Kind;
 use crate::event;
 use crate::keys::{PasteMode, Release};
+use crate::lockbox::LockMethod;
 use crate::placement::Align;
 use crate::search::{self, Query};
 use crate::settings::Settings;
@@ -11,6 +12,7 @@ use crate::platform::{hook, panel_window, tray};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder, WindowsEnableMode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
+use zeroize::Zeroizing;
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -35,7 +37,7 @@ impl From<&Item> for ItemView {
             id: i.id,
             kind: m.map(|m| m.kind),
             source: m.map(|m| m.source.clone()),
-            size: m.map(|m| m.size as i64),
+            size: m.filter(|m| m.sensitive.is_none()).map(|m| m.size as i64),
             preview: m.map(|m| m.preview.clone()),
             last_used: i.last_used,
             pinned: i.pinned,
@@ -179,6 +181,12 @@ pub fn list_items(app: AppHandle, query: Query) -> Vec<ItemView> {
 pub fn activate(app: AppHandle, id: i64, mode: Option<PasteMode>) -> Result<(), String> {
     paste_flow::activate(&app, id, mode)
 }
+
+#[tauri::command(async)]
+pub fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    paste_flow::copy_text(&app, text)
+}
+
 #[tauri::command(async)]
 pub fn item_image(app: AppHandle, id: i64, thumb: bool) -> Result<tauri::ipc::Response, String> {
     let core = core(&app);
@@ -195,6 +203,9 @@ const TEXT_MAX: usize = 20_000;
 #[tauri::command(async)]
 pub fn item_text(app: AppHandle, id: i64) -> Result<String, String> {
     let core = core(&app);
+    if let Some(m) = core.items.iter().find(|i| i.id == id).and_then(|i| i.meta.as_ref()).filter(|m| m.sensitive.is_some()) {
+        return Ok(m.preview.clone());
+    }
     let plain = core.store.formats(&core.keys, id).map_err(|e| e.to_string())?.plain.unwrap_or_default();
     Ok(plain.chars().take(TEXT_MAX).collect())
 }
@@ -255,6 +266,8 @@ pub struct AppInfo {
     autostart: bool,
     lock_key_missing: bool,
     lock_pending: bool,
+    lock_method: LockMethod,
+    panel_locked: bool,
     settings_reset: bool,
     unreadable: usize,
 }
@@ -308,18 +321,40 @@ fn autolaunch(app: &AppHandle) -> Result<AutoLaunch, String> {
 
 #[tauri::command(async)]
 pub fn app_info(app: AppHandle) -> AppInfo {
-    let (key_method, lock_key_missing, lock_pending, settings_reset, unreadable) = {
+    let (key_method, lock_key_missing, lock_pending, lock_method, settings_reset, unreadable) = {
         let core = core(&app);
-        (core.key_method, core.key_missing, core.store.has_unsealed().unwrap_or(false), core.settings_reset, core.unreadable)
+        (core.key_method, core.key_missing, core.store.has_unsealed().unwrap_or(false), core.lock_box.method(), core.settings_reset, core.unreadable)
     };
     let autostart = autolaunch(&app).and_then(|a| a.is_enabled().map_err(|e| e.to_string())).unwrap_or(false);
-    AppInfo { key_method, windows_history: tray::windows_history_enabled(), autostart, lock_key_missing, lock_pending, settings_reset, unreadable }
+    AppInfo { key_method, windows_history: tray::windows_history_enabled(), autostart, lock_key_missing, lock_pending, lock_method, panel_locked: app::panel_locked(), settings_reset, unreadable }
 }
 
 #[tauri::command(async)]
 pub fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     let launch = autolaunch(&app)?;
     if on { launch.enable() } else { launch.disable() }.map_err(|e| e.to_string())
+}
+
+// ponytail: the copy inside the webview and the IPC message cannot be wiped, only the one that arrives here
+#[tauri::command(async)]
+pub fn answer_password(app: AppHandle, password: String) -> Result<(), Refused> {
+    app::answer_password(&app, &Zeroizing::new(password))
+}
+
+#[tauri::command(async)]
+pub fn answer_hello(app: AppHandle) -> Result<(), Refused> {
+    app::answer_hello(&app)
+}
+
+#[tauri::command(async)]
+pub fn cancel_unlock() {
+    app::cancel_ask(None);
+}
+
+#[tauri::command(async)]
+pub fn set_lock_method(app: AppHandle, method: LockMethod, password: Option<String>) -> Result<(), String> {
+    let password = password.map(Zeroizing::new);
+    app::set_lock_method(&app, method, password.as_ref().map(|p| p.as_str()))
 }
 
 #[tauri::command]

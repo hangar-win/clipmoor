@@ -82,6 +82,14 @@ pub fn dedup_tag(k: &DedupKey, data: &[u8]) -> [u8; 32] {
 pub struct LockRoot(Zeroizing<[u8; 64]>);
 
 impl LockRoot {
+    pub fn generate() -> Self {
+        LockRoot(MasterKey::generate().0)
+    }
+
+    pub fn from_bytes(b: &[u8; 64]) -> Self {
+        LockRoot(MasterKey::from_bytes(b).0)
+    }
+
     pub fn as_bytes(&self) -> &[u8; 64] {
         &self.0
     }

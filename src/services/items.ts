@@ -4,6 +4,7 @@ import type { ItemView, LockTarget, PasteMode, Query } from '@/types/services/it
 
 export const listItemsService = (query: Query) => invoke<ItemView[]>('list_items', { query })
 export const activateItemService = (id: number, mode: PasteMode | null) => invoke<void>('activate', { id, mode })
+export const copyTextService = (text: string) => invoke<void>('copy_text', { text })
 export const getItemImageService = (id: number, thumb: boolean): Promise<Blob> => invoke<ArrayBuffer>('item_image', { id, thumb }).then((b) => new Blob([b], { type: 'image/png' }))
 export const getItemTextService = (id: number) => invoke<string>('item_text', { id })
 export const togglePinService = (id: number) => invoke<boolean>('toggle_pin', { id })

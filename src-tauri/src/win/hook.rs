@@ -14,6 +14,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::PanelCtl;
+use crate::app::Host;
 use crate::event;
 use crate::keys::{HookAction, HookState, KeyEvent, Outside, PanelKey, Release, Shortcuts, outside};
 use crate::placement::{self, Align, Method, Rect};
@@ -202,12 +203,15 @@ fn run(app: &AppHandle, job: Job, caret: &CaretWorker) {
             if [VK_LWIN, VK_RWIN, VK_MENU].iter().any(|vk| system_down(vk.0 as u32)) {
                 paste::send_start_mask();
             }
-            if !panel_window::is_visible(panel()) && crate::app::panel_locked() {
+            let locked = !panel_window::is_visible(panel()) && crate::app::panel_locked();
+            if locked && (UNLOCKING.load(Ordering::SeqCst) || !crate::app::asks_password(app)) {
                 unlock_then_open(app);
                 return;
             }
             if let Err(e) = toggle(app, at, caret) {
                 eprintln!("panel show failed: {e}");
+            } else if locked {
+                unlock_in_panel(app);
             }
         }
         Job::OpenSettings => {
@@ -251,13 +255,28 @@ fn run(app: &AppHandle, job: Job, caret: &CaretWorker) {
     }
 }
 
+/// The password is typed in the panel, which stays blank until it is right.
+fn unlock_in_panel(app: &AppHandle) {
+    UNLOCKING.store(true, Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = crate::app::unlock(&app, Host::Panel) {
+            eprintln!("unlock failed: {e}");
+            if panel_window::is_visible(panel()) {
+                close(&app);
+            }
+        }
+        UNLOCKING.store(false, Ordering::SeqCst);
+    });
+}
+
 fn unlock_then_open(app: &AppHandle) {
     if UNLOCKING.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        let unlocked = crate::app::unlock(&app);
+        let unlocked = crate::app::unlock(&app, Host::Panel);
         UNLOCKING.store(false, Ordering::SeqCst);
         match unlocked {
             Ok(()) => post(Job::Open(Instant::now())),
@@ -390,6 +409,7 @@ fn panel_size(panel: HWND) -> (i32, i32) {
 }
 
 pub fn close(app: &AppHandle) {
+    crate::app::cancel_ask(Some(Host::Panel));
     let ctl = app.state::<PanelCtl>();
     panel_window::give_back_focus(ctl.panel(), ctl.target());
     panel_window::hide(ctl.panel());

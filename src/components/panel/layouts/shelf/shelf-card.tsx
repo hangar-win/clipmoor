@@ -38,9 +38,9 @@ function Content({ item, thumb, onPreview }: Pick<CardProps, 'item' | 'thumb' | 
   }
 }
 
-export function ShelfCard({ item, selected, thumb, now, quick, onActivate, onHover, onPreview }: CardProps) {
+export function ShelfCard({ item, thumb, now, quick, onPreview, ...shell }: CardProps) {
   return (
-    <ItemShell item={item} selected={selected} onActivate={onActivate} onHover={onHover} style={s.card}>
+    <ItemShell item={item} {...shell} corner="top" style={s.card}>
       <div {...stylex.props(s.body)}>
         <div {...stylex.props(s.head)}>
           <span {...stylex.props(s.name)}>{kindName(item)}</span>

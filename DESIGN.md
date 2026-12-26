@@ -204,13 +204,13 @@ Dark variants lift the type bands so they clear 3:1 on their ground (for example
 
 ## Layout
 
-Fixed 448x640 window, 14px inset (12px at the bottom), 12px gaps between search, filters, list and footer. The search row is the field plus two 28px ghost icon buttons (source filter, then the ⋮ more menu), 8px apart. Filters stack tabs over pills with 10px between, closed by a 1px rule with 12px below. Chips are a fixed 76px module (body + 24px label strip) stacked with 8px gaps in a thin-scrollbar list; the selected chip scrolls into view at the nearest edge. Content insets are 12px throughout. The footer wraps its seven shortcuts (14px column, 6px row gaps) onto two lines above a 1px rule.
+Fixed 380x520 window, 14px inset (12px at the bottom), 12px gaps between search, filters, list and footer. The search row is the first row, with no title above it: the field plus two 28px ghost icon buttons, 8px apart (in List the filter button, then the ⋮ more menu; Shelf and Palette keep the source filter icon). In List the filter button opens the filter area: tabs over pills with 10px between and the "Kaynak / Source" picker at the right end of the pill row, closed by a 1px rule 12px below. Chips are a fixed 76px module (body + 24px label strip) stacked with 8px gaps in a thin-scrollbar list; the selected chip scrolls into view at the nearest edge. Content insets are 12px throughout. The footer wraps its seven shortcuts (14px column, 6px row gaps) onto two lines above a 1px rule.
 
 Empty states centre a dashed ghost chip (168x44, 6px band, 12px strip) over a 14px/600 title and 12px soft hint.
 
 ## Elevation & Depth
 
-Flat. No box shadows anywhere; depth is 1px lines and tonal steps (ground, chip body, label strip). The window is undecorated, transparent and has no OS shadow; the panel draws its own 12px rounded ground and 1px frame, and `<body>` clips everything (dialog backdrop included) to the same 12px corner. The window appears directly at its final position. The user can drag it by the header's empty space (the 14px top strip, the side gutters and the gap around the search field); the search field, header buttons, tabs, pills and chips never start a drag. The drag moves the window itself without the OS move loop, so the panel never activates and the target app keeps focus; on release the panel is clamped into the work area of the nearest monitor. Every other move while visible (snap, maximize, Win+arrow, the system menu) stays blocked, and the window cannot be resized. A dragged position lasts only while the panel stays open: the next show places it by the position mode again, while a keep-open panel stays where it was dragged.
+Flat. No box shadows anywhere; depth is 1px lines and tonal steps (ground, chip body, label strip). The window is undecorated, transparent and has no OS shadow; the panel draws its own 12px rounded ground and 1px frame, and `<body>` clips everything (dialog backdrop included) to the same 12px corner. The window appears directly at its final position. The user can drag it by the header's empty space (the 14px top strip, the side gutters and the gap around the search field) and, in List, by the search field itself; header buttons, tabs, pills and chips never start a drag. The drag moves the window itself without the OS move loop, so the panel never activates and the target app keeps focus; on release the panel is clamped into the work area of the nearest monitor. Every other move while visible (snap, maximize, Win+arrow, the system menu) stays blocked, and the window cannot be resized. A dragged position lasts only while the panel stays open: the next show places it by the position mode again, while a keep-open panel stays where it was dragged.
 
 ### Named Rules
 **The Hairline Rule.** Separation is a 1px line or a tone step, never a shadow.
@@ -225,7 +225,7 @@ A rounded scale that steps down from the window inward: 12px panel window and di
 - **Structure:** 10px band column + body; body = content row + 24px label strip. 76px tall, 1px hairline border, 5px radius.
 - **Content by type:** text (2-line clamp), link (1 line, ellipsis), code (2 mono lines), image (40px thumbnail), colour (40px swatch + mono value), locked (lock icon + soft text).
 - **Label strip:** source app, size, then lock/pin icons and relative time pushed right in the soft strip tone. No type word or number: the band shows the type and the footer's Ctrl+1–9 hint covers quick numbers. A visually hidden "Type N" label keeps kind and position for screen readers.
-- **States:** selected = One Ring. Pointer movement moves the selection; there is no separate hover style.
+- **States:** selected = One Ring. Pointer movement moves the selection; there is no separate hover style. While the pointer is over a card, pin/unpin and delete buttons (24px ghost, 12px icons) appear at its right over the quick-number hint, without moving the content; they act like the same context-menu items and never paste.
 
 ### Type tabs
 - **Style:** text tabs with an 8px colour key; soft text; hover takes the hover tone.
@@ -251,6 +251,7 @@ A rounded scale that steps down from the window inward: 12px panel window and di
 ### Footer
 - **Style:** keycaps (11px, 1px control outline, 5px radius) followed by a 12px soft caption.
 - **Content:** the configured shortcuts, not fixed text: paste, copy, plain paste, pin, quick number (modifier + "1–9") and preview, named as on the keycaps ("Ctrl+Shift+Enter", "Win+V"; Space is "Boşluk" in Turkish). Last comes the fixed "←/→" tab hint ("Sekme" / "Tab"): Left/Right step through the type tabs like Shift+Tab/Tab.
+- **Clear:** not in the footer. In List, the first section header (Pinler when there are pins) ends with a 12px ghost text button with `list-x`, "Pin olmayanları sil", which deletes the unpinned history after the confirm dialog; hidden when nothing is unpinned.
 
 ### Notice
 - **Style:** a 12px line in a 1px control outline, 8px radius, above the list. Only for the lock key missing and unreadable settings messages; cleared when the panel opens again.
@@ -279,7 +280,7 @@ A rounded scale that steps down from the window inward: 12px panel window and di
 
 ### Don't:
 - **Don't** use a second highlight style for selection, or yellow for anything but selection.
-- **Don't** add shadows or acrylic, let the panel snap, or let anything but the header's empty space drag it.
+- **Don't** add shadows or acrylic, let the panel snap, or let anything but the header's empty space (and the List search field) drag it.
 - **Don't** put a light surface in dark mode.
 - **Don't** use madeui components in the panel, except the context menus and pin-group dialogs; those are re-inked through `madeuiInk` (panel ink mapped onto madeui tokens, set on `<body>`) and get a 1px frame ring instead of a shadow.
 - **Don't** colour text with type hues.

@@ -38,7 +38,7 @@ describe('layout registry', () => {
   })
   test('window sizes come from the design tokens', () => {
     expect(LAYOUTS.map((l) => [l.id, l.window.width, l.window.height, l.window.align])).toEqual([
-      ['list', 448, 640, 'start'],
+      ['list', 380, 520, 'start'],
       ['shelf', 920, 260, 'center'],
       ['palette', 680, 420, 'start'],
     ])

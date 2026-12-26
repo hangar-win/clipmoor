@@ -4,6 +4,8 @@ The panel's search field. It never takes focus: typing goes to it while the pane
 
 **Bare variant** (`.is-bare`) for the Palette layout: no outline, 56px tall, `query` (18/24) text, a `hairline` rule below, and the active type filter shown as a pill on the right.
 
+**Drag.** In List it is also the panel's drag handle.
+
 **Don't** add a focus ring or a fill. It is not focusable.
 
 | TR | EN |

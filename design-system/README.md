@@ -9,7 +9,7 @@ Clipmoor is a clipboard manager made only for Windows 11. It replaces Win+V. It 
 5. **Hairline and flat.** No shadow or acrylic in either window. Separate things with a 1px `frame` or `hairline`, or a tone step (`strip`, `active`). Menus and dialogs carry a `0 0 0 1px frame` ring, not elevation.
 6. **Feels like Windows 11.** Use system fonts only (Segoe UI Variable, Cascadia Code), Lucide line icons, and no network resources.
 7. **Keep-open is a pushpin.** Show "Paneli açık tut / Keep panel open" with the `pin` icon, as a checkable item in the header's ⋮ (`ellipsis-vertical`) menu; the ⋮ button carries the `strip` fill while it is on. The word "pin" never labels it; "Pin" is reserved for pinned items. The same menu's `eye` item opens the shortcut hints, and its `settings` item opens Settings.
-8. **Never take focus.** Panel elements do not take keyboard focus. The only exception is the pin-group name and delete dialogs. Settings is a normal focusable window.
+8. **Never take focus.** Panel elements do not take keyboard focus. The only exceptions are the pin-group name and delete dialogs and the Clipmoor password dialog. Settings is a normal focusable window.
 9. **Motion only on request.** Every animation runs only under `prefers-reduced-motion: no-preference`.
 10. **Contrast floor, both themes.** Text must reach at least 4.5:1. Lines that identify a component (item edges, control outlines, bands, switch track, field edges) and the selection and focus rings must reach at least 3:1. Each colour token's usage note gives the measured pairs.
 
@@ -80,7 +80,7 @@ System fonts only, with no webfont and no files: `--font-sans` is Segoe UI Varia
 | `settings-body` · `settings-body-strong` | 14 / 20 | 400 · 500 | Row labels, rail, segments, inputs · selected segment and rail item |
 | `settings-title` | 18 / 28 | 600 | Settings page title |
 
-Clamp item content to 2 lines (Chip), 1 line (ListCard, CompactRow, collapsed bar) or 4 lines (ShelfCard). DetailPane shows it in full.
+Clamp item content to 2 lines (Chip), 1 line (ListCard in Palette, CompactRow, collapsed bar) or 4 lines (ShelfCard). ListCard in List wraps without a line limit. DetailPane shows it in full.
 
 ## Spacing & layout
 
@@ -113,19 +113,19 @@ There is one focus ring, used everywhere a focus ring appears: `stroke-ring` 2px
 
 ## Iconography
 
-Icons are [Lucide](https://lucide.dev) line icons at the default 2px stroke, in `currentColor`. They are 12px (`icon-sm`) inside items, strips, pills, keycaps and errors, and 16px (`icon-md`) in 38px controls, the rail, the collapsed bar and the panel header. The panel uses `search`, `ellipsis-vertical`, `eye`, `pin`, `settings`, `lock`, `clipboard`, `chevron-up/right`, `corner-down-left` (↵ in keycaps), `arrow-up-down`, `copy`, `trash-2` and `triangle-alert`. Settings uses `settings`, `keyboard`, `palette`, `history`, `shield`, `rotate-ccw`, `check` and `pencil`. Icons take the colour of the text beside them and never a type hue. Use no emoji and no Fluent glyphs. `components/bundle.js` carries the paths the previews draw.
+Icons are [Lucide](https://lucide.dev) line icons at the default 2px stroke, in `currentColor`. They are 12px (`icon-sm`) inside items, strips, pills, keycaps and errors, and 16px (`icon-md`) in 38px controls, the rail, the collapsed bar and the panel header. The panel uses `search`, `ellipsis-vertical`, `eye`, `pin`, `settings`, `lock`, `clipboard`, `chevron-up/right`, `corner-down-left` (↵ in keycaps), `arrow-up-down`, `copy`, `trash-2`, `pin-off`, `funnel`, `list-x`, `app-window`, `chevron-down` and `triangle-alert`. Settings uses `settings`, `keyboard`, `palette`, `history`, `shield`, `rotate-ccw`, `check` and `pencil`. Icons take the colour of the text beside them and never a type hue. Use no emoji and no Fluent glyphs. `components/bundle.js` carries the paths the previews draw.
 
 ## Layouts
 
 The panel has four arrangements, chosen under Görünüm › Düzen, plus a collapsed state. Every layout uses the same items, ring and footer.
 
-1. **List** (default, 448×640). Header "Pano" with a layout chevron, search plus the source filter and ⋮ menu, then **Pinler**, **Bugün**, **Dün** groups (SectionHeader) of ListCards: line 1 is the content, line 2 is the grey type name · time. Tab reveals the filter row (TypeTabs over GroupPills). The footer shows hints. → `ListLayout`
+1. **List** (default, 380×520). Search plus the filter button and ⋮ menu, then **Pinler**, **Bugün**, **Dün** groups (SectionHeader) of ListCards: line 1 is the content, line 2 is the grey type name · time. The filter button or Tab reveals the filter area (TypeTabs over GroupPills and the source picker). The first section header carries the clear button; the footer shows hints. → `ListLayout`
 2. **Compact**. Density setting, mostly for List. Single-line CompactRows of 36px with time on the right. → `CompactLayout`
 3. **Shelf** (Raf, 920×260). Search, type tabs and pin-group pills share one row. Horizontal ShelfCards carry a `Ctrl 1…9` hint. ←/→ move between cards. → `ShelfLayout`
 4. **Palette** (680×420). A large `query` search with the active type filter as a pill. On the left, a ListCard list. On the right, a DetailPane (meta, full content, Yapıştır / Düz yapıştır). The footer has hints, with Esc on the right. → `PaletteLayout`
 5. **Collapsed bar**. With the panel kept open, Esc collapses it to one 48px row: the last item, the total count and an expand button. → `CollapsedBar`
 
-Also, the preview opens on a 300ms hover over an item's content or on Ctrl+Space. An image shows at no more than 60% of the window height and 2× natural size. Text, links and code size the window to their content up to `preview-text-max-w` × `preview-text-max-h`, then text wraps and the rest is clipped (the preview takes no pointer input, so it cannot scroll). A colour shows a `preview-swatch` square with its value. A locked item never opens the preview. The panel drags from the header's empty area only. The window has 12px corners, no border chrome and no snap.
+Also, the preview opens on a 300ms hover over an item's content or on Ctrl+Space. An image shows at no more than 60% of the window height and 2× natural size. Text, links and code size the window to their content up to `preview-text-max-w` × `preview-text-max-h`, then text wraps and the rest is clipped (the preview takes no pointer input, so it cannot scroll). A colour shows a `preview-swatch` square with its value. A locked item never opens the preview. The panel drags from the header's empty area, and in List from the search field too. The window has 12px corners, no border chrome and no snap.
 
 Settings is about 900×640 and resizable, with a Windows 11 style left `SettingsRail`. The sections are Genel, Kısayollar, Görünüm, Geçmiş and Güvenlik. → `SettingsLayout`
 

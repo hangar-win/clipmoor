@@ -4,7 +4,7 @@ import type { NavAction, NavMap } from '@/types/panel-layout'
 import { pinsFirst } from './date-groups'
 
 export type PanelState = { query: Query; items: ItemView[]; selected: number; textSelected?: boolean; preview?: boolean; sources?: string[]; sourceMenu?: number; filters?: boolean; collapsed?: boolean }
-export type Effect = { type: 'activate'; id: number; mode: PasteMode } | { type: 'hide' } | { type: 'pin'; id: number } | { type: 'refetch' } | { type: 'collapse' }
+export type Effect = { type: 'activate'; id: number; mode: PasteMode } | { type: 'hide' } | { type: 'pin'; id: number } | { type: 'refetch' } | { type: 'collapse' } | { type: 'copyText'; text: string; refetch: boolean }
 export type Step = { state: PanelState; effect?: Effect }
 export type KeyContext = { nav: NavMap; keepOpen: boolean }
 
@@ -32,7 +32,7 @@ export const withItems = (s: PanelState, fetched: ItemView[], follow = true): Pa
 export const requery = (s: PanelState, query: Query) => ({ state: { ...s, query, selected: 0, preview: false }, effect: { type: 'refetch' } as Effect })
 export const sameSource = (a: string | null, b: string | null) => a?.toLowerCase() === b?.toLowerCase()
 export const sourceOptions = (s: PanelState): (string | null)[] => [null, ...(s.sources ?? [])]
-export const openSourceMenu = (s: PanelState): PanelState => ({ ...s, preview: false, sourceMenu: Math.max(0, sourceOptions(s).findIndex((o) => sameSource(o, s.query.source))) })
+export const openSourceMenu = (s: PanelState): PanelState => ({ ...s, preview: false, filters: true, sourceMenu: Math.max(0, sourceOptions(s).findIndex((o) => sameSource(o, s.query.source))) })
 export const pickSource = (s: PanelState, source: string | null) => requery({ ...s, sourceMenu: undefined }, { ...s.query, source })
 export const withSources = (s: PanelState, sources: string[]): Step => {
   const next = { ...s, sources, sourceMenu: s.sourceMenu === undefined ? undefined : Math.min(s.sourceMenu, sources.length) }
@@ -47,7 +47,7 @@ export const shown = (s: PanelState, keepOpen: boolean): Step => {
 }
 export const collapse = (s: PanelState): Step => ({ state: { ...s, collapsed: true, preview: false, sourceMenu: undefined }, effect: { type: 'collapse' } })
 export const expand = (s: PanelState): PanelState => (s.collapsed ? { ...s, collapsed: false } : s)
-export const toggleFilters = (s: PanelState): PanelState => ({ ...s, filters: !s.filters })
+export const toggleFilters = (s: PanelState): PanelState => ({ ...s, filters: !s.filters, sourceMenu: undefined })
 
 const setText = (s: PanelState, text: string) => {
   const r = requery(s, { ...s.query, text })
@@ -93,6 +93,7 @@ function reduceSourceMenu(s: PanelState, menu: number, k: PanelKey, ctx: KeyCont
 
 export function reduce(s: PanelState, k: PanelKey, ctx: KeyContext = { nav: VERTICAL_NAV, keepOpen: false }): Step {
   if (s.collapsed) return { state: s }
+  if (k.type === 'copyText' && !(s.textSelected && s.query.text)) return { state: s }
   if (s.sourceMenu !== undefined) return reduceSourceMenu(s, s.sourceMenu, k, ctx)
   switch (k.type) {
     case 'sourceMenu': return { state: openSourceMenu(s) }
@@ -111,6 +112,7 @@ export function reduce(s: PanelState, k: PanelKey, ctx: KeyContext = { nav: VERT
     }
     case 'text': return setText(s, (s.textSelected ? '' : s.query.text) + k.s)
     case 'selectAll': return { state: { ...s, textSelected: !!s.query.text } }
+    case 'copyText': return { state: k.cut ? setText(s, '').state : s, effect: { type: 'copyText', text: s.query.text, refetch: k.cut } }
     case 'backspace':
       if (!s.query.text) return { state: s }
       return setText(s, s.textSelected ? '' : Array.from(s.query.text).slice(0, -1).join(''))

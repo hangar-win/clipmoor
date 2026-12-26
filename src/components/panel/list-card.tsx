@@ -10,11 +10,11 @@ const s = stylex.create({
   text: { minWidth: 0, flexGrow: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
 })
 
-export function ListCard({ item, selected, thumb, now, quick, onActivate, onHover, onPreview }: CardProps) {
+export function ListCard({ item, thumb, now, quick, wrap, onPreview, ...shell }: CardProps) {
   return (
-    <ItemShell item={item} selected={selected} onActivate={onActivate} onHover={onHover}>
+    <ItemShell item={item} corner={wrap ? 'bottom' : undefined} {...shell}>
       <div {...stylex.props(s.body)}>
-        <ItemText item={item} thumb={thumb} onPreview={onPreview} />
+        <ItemText item={item} thumb={thumb} wrap={wrap} onPreview={onPreview} />
         <div {...stylex.props(s.meta)}>
           <Flags item={item} />
           <span {...stylex.props(s.text)}>{itemMeta(item, now)}</span>

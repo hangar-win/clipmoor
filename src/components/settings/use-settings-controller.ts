@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { t } from '@/lib/locale'
 import { deleteAllService, deleteHistoryService, getRecentSourcesService } from '@/services/items'
-import { checkUpdateService, getAppInfoService, getSettingsService, getUpdateService, installUpdateService, onLockError, onSettingsChanged, onUpdateChanged, openWindowsClipboardSettingsService, saveSettingsService, setAutostartService } from '@/services/settings'
-import type { AppInfo, Settings, UpdateInfo } from '@/types/services/settings'
+import { checkUpdateService, getAppInfoService, getSettingsService, getUpdateService, installUpdateService, onLockError, onSettingsChanged, onUpdateChanged, openWindowsClipboardSettingsService, saveSettingsService, setAutostartService, setLockMethodService } from '@/services/settings'
+import type { AppInfo, LockMethod, Settings, UpdateInfo } from '@/types/services/settings'
 import { loadSection, reasonSection, saveSection, type Section } from '@/utils/sections'
+import { useUnlockAsk } from '@/components/unlock/use-unlock-ask'
 import { useShortcutRecording } from './use-shortcut-recording'
 
 export type SettingsController = ReturnType<typeof useSettingsController>
 
-const errorText = (e: unknown) => (e === 'lockCanceled' || e === 'lockKeyMissing' ? t(e) : t('saveFailed').replace('{e}', String(e)))
+const errorText = (e: unknown) => (e === 'lockCanceled' || e === 'lockKeyMissing' || e === 'helloUnavailable' || e === 'passwordShort' ? t(e) : t('saveFailed').replace('{e}', String(e)))
 
 export function useSettingsController() {
   const [cfg, setCfg] = useState<Settings | null>(null)
@@ -17,6 +18,7 @@ export function useSettingsController() {
   const [recent, setRecent] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const unlock = useUnlockAsk()
   const [section, setSection] = useState<Section>(loadSection)
 
   const go = (to: Section) => {
@@ -67,6 +69,7 @@ export function useSettingsController() {
     status,
     confirm,
     section,
+    unlock,
     shortcuts,
     suggestions: recent.filter((r) => !excluded(r)),
     go,
@@ -82,6 +85,12 @@ export function useSettingsController() {
     deleteAll: () => {
       setConfirm(false)
       run(deleteAllService())
+    },
+    setLockMethod: (method: LockMethod, password: string | null) => {
+      setStatus('')
+      setLockMethodService(method, password)
+        .then(() => setStatus(t('lockMethodSaved')), (e) => setStatus(e === 'lockCanceled' ? t('lockMethodKept') : errorText(e)))
+        .finally(refreshInfo)
     },
     openWindowsSettings: () => openWindowsClipboardSettingsService().catch(console.error),
     checkUpdate: () => checkUpdateService().then(setUpdates, console.error),

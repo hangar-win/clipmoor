@@ -5,7 +5,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 
-use crate::app::{Core, lock};
+use crate::app::{Core, Host, cancel_ask, lock};
 use crate::platform::hook;
 use crate::platform::tray::system_locale;
 use crate::settings::Language;
@@ -152,6 +152,9 @@ pub fn open_settings(app: &AppHandle) {
         Ok(w) => w.on_window_event(|e| {
             if matches!(e, WindowEvent::Focused(false) | WindowEvent::Destroyed) {
                 hook::set_recording(false);
+            }
+            if matches!(e, WindowEvent::Destroyed) {
+                cancel_ask(Some(Host::Settings));
             }
         }),
         Err(e) => eprintln!("settings window failed: {e}"),

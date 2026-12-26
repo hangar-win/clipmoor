@@ -36,13 +36,25 @@ _Avoid_: favori, yıldız
 Kullanıcının adlandırdığı, pinli öğelerden oluşan grup.
 _Avoid_: klasör, koleksiyon, board
 
+**Kilit açma yöntemi (Unlock method)**:
+Kilitli olanı açan doğrulama: Windows Hello (Mac'te Touch ID), Clipmoor parolası ya da ikisinden biri. Yöntemi değiştirmek öğeleri değiştirmez.
+_Avoid_: giriş yöntemi, oturum açma
+
+**Clipmoor parolası (Clipmoor password)**:
+Kullanıcının yalnızca Clipmoor için belirlediği, kilit açan parola. Saklanmaz ve kurtarılamaz.
+_Avoid_: ana parola, PIN, master password
+
 **Kilitli grup (Locked group)**:
-Açılması Windows Hello doğrulaması gerektiren pin grubu.
+Açılması kilit açma yöntemiyle doğrulama gerektiren pin grubu.
 _Avoid_: gizli grup, kasa
 
 **Kilitli öğe (Locked item)**:
-Tek başına açılması Windows Hello doğrulaması gerektiren öğe; kilitlemek onu pinlemez.
+Tek başına açılması kilit açma yöntemiyle doğrulama gerektiren öğe; kilitlemek onu pinlemez.
 _Avoid_: gizli öğe, korumalı öğe
+
+**Hassas öğe (Sensitive item)**:
+API anahtarı, token ya da şifre olduğu anlaşılan, bu yüzden kendiliğinden kilitlenen ve maskelenen öğe. Kesin tanınan son kullanımdan 1 gün sonra silinir, yalnızca şifreye benzeyen normal saklama sınırına tabidir; kilidi kaldırılınca hassas sayılmaz.
+_Avoid_: gizli öğe, secret
 
 ### Etkileşim
 

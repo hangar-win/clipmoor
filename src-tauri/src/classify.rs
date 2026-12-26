@@ -51,7 +51,7 @@ fn is_color(s: &str) -> bool {
     })
 }
 
-fn is_link(s: &str) -> bool {
+pub fn is_link(s: &str) -> bool {
     ["http://", "https://", "ftp://", "mailto:", "www."].iter().any(|p| s.starts_with(p)) && !s.contains(char::is_whitespace)
 }
 

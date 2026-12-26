@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { setLang } from '@/lib/locale'
 import type { ItemView } from '@/types/services/items'
-import { chipLabel, codeLines, urlParts } from './label'
+import { chipLabel, codeLines, isCut, urlParts } from './label'
 
 const NOW = 1_800_000_000
 const item = (p: Partial<ItemView>): ItemView => ({ id: 1, kind: 'text', source: 'notepad.exe', size: 84, preview: 'x', lastUsed: NOW, pinned: false, locked: false, lockedBy: null, group: null, hasImage: false, ...p })
 
 afterEach(() => setLang('tr'))
+
+test('only an item longer than the preview it came with counts as cut', () => {
+  expect(isCut(item({ preview: 'a'.repeat(300), size: 301 }))).toBe(true)
+  expect(isCut(item({ preview: 'a'.repeat(300), size: 300 }))).toBe(false)
+  expect(isCut(item({ preview: 'sk-••••3f2a', size: 900 }))).toBe(false)
+  expect(isCut(item({ preview: null, size: null }))).toBe(false)
+})
 
 describe('chipLabel', () => {
   test('text shows source without exe, character count and relative time', () => {

@@ -17,6 +17,8 @@ import { ink } from '@/tokens.stylex'
 import { Choice, NumberField, Row, ShortcutRow, Toggle } from './controls'
 import { AppearancePreview } from './appearance-preview'
 import { ColorEditor, PaletteCards } from './color-editor'
+import { LockMethodRows } from './lock-method'
+import { UnlockDialog } from '@/components/unlock/unlock-dialog'
 import { LAYOUTS, layoutById } from '@/components/panel/layouts'
 import { s } from './styles'
 
@@ -224,8 +226,10 @@ export function SettingsView({ settings: c }: { settings: SettingsController }) 
           </div>
         )}
         <section {...stylex.props(s.section)}>
+          {info && <LockMethodRows method={info.lockMethod} onChange={c.setLockMethod} />}
           <Toggle label="lockAll" hint={cfg.lockAllHistory && info?.lockPending ? 'lockPending' : 'lockAllHint'} checked={cfg.lockAllHistory} onChange={(lockAllHistory) => update({ lockAllHistory })} />
-          <Choice label="unlockDuration" value={cfg.unlockDuration} options={[['everyTime', 'durEveryTime'], ['fiveMinutes', 'durFiveMinutes'], ['whileRunning', 'durWhileRunning']]} onChange={(unlockDuration) => update({ unlockDuration })} />
+          <Toggle label="lockSensitive" hint="lockSensitiveHint" checked={cfg.lockSensitive} onChange={(lockSensitive) => update({ lockSensitive })} />
+          <Choice label="unlockDuration" value={cfg.unlockDuration} options={[['everyTime', 'durEveryTime'], ['fiveMinutes', 'durFiveMinutes'], ['tenMinutes', 'durTenMinutes'], ['whileRunning', 'durWhileRunning']]} onChange={(unlockDuration) => update({ unlockDuration })} />
           <Toggle label="relock" checked={cfg.relockOnSessionChange} onChange={(relockOnSessionChange) => update({ relockOnSessionChange })} />
           {info && (
             <Row label="keyStorage">
@@ -266,6 +270,8 @@ export function SettingsView({ settings: c }: { settings: SettingsController }) 
         </div>
         <div role="status" aria-live="polite" {...stylex.props(s.status)}>{c.status}</div>
       </div>
+
+      <UnlockDialog ask={c.unlock.ask} onClose={c.unlock.closeAsk} />
 
       <Dialog open={c.confirm} onOpenChange={c.setConfirm}>
         <DialogContent>

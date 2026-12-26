@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { colors } from '@/lib/tokens.stylex'
 import { border } from '@/lib/constants.stylex'
 import { ink, radius } from '@/tokens.stylex'
+import { UnlockDialog } from '@/components/unlock/unlock-dialog'
 import { fitWidth } from '@/utils/panel-geometry'
 import type { PanelController } from './use-panel-controller'
 import { CollapsedBar } from './collapsed-bar'
@@ -39,8 +40,9 @@ export function PanelView({ panel: c }: { panel: PanelController }) {
 
   return (
     <div ref={frame} {...stylex.props(styles.frame, min !== undefined && styles.fit(min, max))}>
-      {c.state.collapsed ? <CollapsedBar panel={c} /> : <View panel={c} />}
+      {c.gated ? null : c.state.collapsed ? <CollapsedBar panel={c} /> : <View panel={c} />}
       <GroupDialogs dialog={c.dialog} onClose={() => c.setDialog(null)} onCreate={c.createGroup} onRename={c.renameGroup} onDelete={c.deleteGroup} onClear={c.clearUnpinned} />
+      <UnlockDialog ask={c.ask} onClose={c.closeAsk} />
     </div>
   )
 }

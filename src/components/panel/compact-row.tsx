@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { fontSize, lineHeight, size, space } from '@/lib/constants.stylex'
 import { chipLabel } from '@/utils/label'
 import { ink } from '@/tokens.stylex'
-import { Flags, ItemShell, ItemText, QuickHint, type CardProps } from './item-parts'
+import { Flags, ItemShell, ItemText, QuickHint, itemStyles, type CardProps } from './item-parts'
 
 const s = stylex.create({
   row: { height: size.compactRowH },
@@ -11,14 +11,14 @@ const s = stylex.create({
   time: { flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: space.s6, fontSize: fontSize.control, lineHeight: lineHeight.control, fontVariantNumeric: 'tabular-nums', color: ink.textMuted },
 })
 
-export function CompactRow({ item, selected, thumb, now, quick, onActivate, onHover, onPreview }: CardProps) {
+export function CompactRow({ item, thumb, now, quick, onPreview, ...shell }: CardProps) {
   return (
-    <ItemShell item={item} selected={selected} onActivate={onActivate} onHover={onHover} style={s.row}>
+    <ItemShell item={item} {...shell} style={s.row}>
       <div {...stylex.props(s.body)}>
         <span {...stylex.props(s.text)}>
           <ItemText item={item} thumb={thumb} onPreview={onPreview} />
         </span>
-        <span {...stylex.props(s.time)}>
+        <span {...stylex.props(s.time, itemStyles.rest)}>
           <Flags item={item} />
           {chipLabel(item, now).time}
           <QuickHint text={quick} />

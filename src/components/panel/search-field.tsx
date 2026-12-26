@@ -23,6 +23,7 @@ const s = stylex.create({
     animationDuration: duration.caretBlink,
     animationIterationCount: 'infinite',
   },
+  passive: { pointerEvents: 'none' },
   icon: { marginInlineEnd: space.s8, color: ink.textMuted },
   placeholder: { color: ink.textMuted },
   text: { display: 'flex', justifyContent: 'flex-end', minWidth: 0, overflow: 'hidden' },
@@ -37,10 +38,10 @@ export function SearchField({ text, selected = false, variant = 'field', style, 
   const query = variant === 'query'
   return (
     <div role="searchbox" aria-label={t('search')} {...props} {...stylex.props(s.field, query && s.query, style)}>
-      <Search aria-hidden {...stylex.props(icon.md, s.icon)} />
-      {text && <span {...stylex.props(s.text, selected && s.selected)}>{text}</span>}
-      <span {...stylex.props(s.caret, query && s.queryCaret)} />
-      {!text && <span {...stylex.props(s.placeholder)}>{t('search')}</span>}
+      <Search aria-hidden {...stylex.props(icon.md, s.icon, s.passive)} />
+      {text && <span {...stylex.props(s.text, s.passive, selected && s.selected)}>{text}</span>}
+      <span {...stylex.props(s.caret, s.passive, query && s.queryCaret)} />
+      {!text && <span {...stylex.props(s.placeholder, s.passive)}>{t('search')}</span>}
     </div>
   )
 }
@@ -51,4 +52,6 @@ export const headerButton = stylex.create({
     backgroundColor: { default: 'transparent', ':hover': ink.strip }, color: ink.textMuted,
   },
   on: { backgroundColor: ink.strip, color: ink.text },
+  labeled: { display: 'flex', alignItems: 'center', gap: space.s6, width: 'auto', maxWidth: size.menuMinW, paddingInline: space.s10, fontSize: fontSize.title, lineHeight: lineHeight.title },
+  name: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
 })

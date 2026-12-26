@@ -4,7 +4,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import * as stylex from '@stylexjs/stylex';
 
 import { ring } from '@/lib/stylex-utils';
-import { duration, easing, fontSize, fontWeight, lineHeight, scale, space, z } from '@/lib/constants.stylex';
+import { border, duration, easing, fontSize, fontWeight, lineHeight, scale, size, space, z } from '@/lib/constants.stylex';
 import { ink, radius } from '@/tokens.stylex';
 
 interface StyleProp {
@@ -34,6 +34,10 @@ export function DialogDescription({ style, ...props }: Omit<React.ComponentProps
 
 export function DialogFooter({ style, ...props }: Omit<React.ComponentPropsWithoutRef<'div'>, 'className' | 'style'> & StyleProp) {
   return <div {...props} {...stylex.props(styles.footer, style)} />;
+}
+
+export function DialogInput({ style, ...props }: Omit<React.ComponentPropsWithoutRef<'input'>, 'className' | 'style'> & StyleProp & { ref?: React.Ref<HTMLInputElement> }) {
+  return <input {...props} {...stylex.props(styles.input, style)} />;
 }
 
 const styles = stylex.create({
@@ -96,6 +100,22 @@ const styles = stylex.create({
     fontSize: fontSize.control,
     lineHeight: lineHeight.control,
     marginTop: `calc(-1 * ${space.s6})`,
+  },
+  input: {
+    backgroundColor: 'transparent',
+    borderColor: ink.frame,
+    borderRadius: radius.control,
+    borderStyle: 'solid',
+    borderWidth: border.stroke,
+    color: ink.text,
+    fontSize: fontSize.body,
+    height: size.controlLg,
+    lineHeight: lineHeight.body,
+    outlineColor: ink.focusRing,
+    outlineOffset: border.offsetFocus,
+    outlineStyle: { default: 'none', ':focus-visible': 'solid' },
+    outlineWidth: border.strokeRing,
+    paddingInline: space.s12,
   },
   footer: {
     display: 'flex',
