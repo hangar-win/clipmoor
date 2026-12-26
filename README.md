@@ -2,7 +2,7 @@
 
 An encrypted clipboard history for Windows 10/11 that replaces Win+V.
 
-<p align="center"><img src="docs/screenshots/list-dark.png" width="448" alt="Clipmoor panel, List layout, dark theme"></p>
+<p align="center"><img src="docs/screenshots/list-dark.png" width="380" alt="Clipmoor panel, List layout, dark theme"></p>
 
 ## What it does
 
