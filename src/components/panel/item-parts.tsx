@@ -22,7 +22,7 @@ const s = stylex.create({
   key: { flexShrink: 0, width: size.tabKey, height: size.tabKey, borderRadius: radius.dot },
   flags: { display: 'inline-flex', alignItems: 'center', gap: space.s5 },
   quick: { flexShrink: 0, fontSize: fontSize.label, lineHeight: lineHeight.label, letterSpacing: letterSpacing.label, fontVariantNumeric: 'tabular-nums', color: ink.textMuted, whiteSpace: 'nowrap' },
-  rest: { visibility: 'var(--item-rest, visible)' },
+  rest: { visibility: 'var(--item-rest, inherit)' },
   actions: { position: 'absolute', insetBlock: space.s1, insetInlineEnd: space.s1, display: 'flex', alignItems: 'center', gap: space.s2, paddingInline: space.s8, backgroundColor: ink.card, visibility: 'var(--item-actions, hidden)' },
   top: { insetBlockEnd: 'auto', paddingBlock: space.s8 },
   bottom: { insetBlockStart: 'auto', backgroundColor: 'transparent' },
