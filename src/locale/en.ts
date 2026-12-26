@@ -229,6 +229,7 @@ const en: LocalizationKeys = {
   upFailed: 'Couldn’t check',
   upInstalling: 'Downloading, then restarting…',
   upInstallFailed: 'Couldn’t install the update',
+  upDismiss: 'Don’t show for this version',
 }
 
 export default en

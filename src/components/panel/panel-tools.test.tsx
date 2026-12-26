@@ -85,4 +85,17 @@ describe('panel drag', () => {
     const html = renderToString(<CollapsedBar panel={samplePanel(LAYOUTS[0], false, DEFAULT_SHORTCUTS)} />)
     expect(areas(html).length).toBe(1)
   })
+
+  test.each(LAYOUTS)('$id shows an available update between the header and the items, the sample panel does not', (layout) => {
+    const panel = samplePanel(layout, false, DEFAULT_SHORTCUTS)
+    const render = (status: 'available' | 'installing') => renderToString(<layout.View panel={{ ...panel, update: { current: '0.1.5', available: '0.1.6', status } }} />)
+    const text = t('upAvailable').replace('{v}', '0.1.6')
+    const html = render('available')
+    expect(html.indexOf(text)).toBeGreaterThan(html.indexOf('role="searchbox"'))
+    expect(html.indexOf(text)).toBeLessThan(html.indexOf('role="listbox"'))
+    expect(html).toContain(`aria-label="${t('upDismiss')}"`)
+    expect(render('installing')).toContain(t('upInstalling'))
+    expect(render('installing')).not.toContain(`aria-label="${t('upDismiss')}"`)
+    expect(renderToString(<layout.View panel={panel} />)).not.toContain(t('upDismiss'))
+  })
 })

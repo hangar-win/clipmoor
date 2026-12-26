@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { activateItemService, copyTextService, deleteHistoryService, deleteItemService, getItemImageService, getItemTextService, getRecentSourcesService, listItemsService, moveToGroupService, pinItemsService, onItemsChanged, setLockedService, togglePinService } from '@/services/items'
 import { createGroupService, deleteGroupService, listGroupsService, renameGroupService } from '@/services/groups'
-import { getAppInfoService, getSettingsService, onLockError, onSettingsChanged, openSettingsService, setKeepOpenService } from '@/services/settings'
+import { getAppInfoService, getSettingsService, getUpdateService, installUpdateService, onLockError, onSettingsChanged, onUpdateChanged, openSettingsService, setKeepOpenService } from '@/services/settings'
 import { capturePanelKeysService, dragPanelService, hidePanelService, onPanelHidden, onPanelKey, onPanelLocked, onPanelShown, panelPaintedService, setPanelGeometryService, setPanelInputService } from '@/services/panel'
-import { size } from '@/lib/constants.stylex'
+import { border, size, space } from '@/lib/constants.stylex'
 import type { GroupView } from '@/types/services/groups'
 import type { GroupFilter, ItemView, Kind, PasteMode, Query } from '@/types/services/items'
 import type { DragPhase } from '@/types/services/panel'
-import type { Settings } from '@/types/services/settings'
+import type { Settings, UpdateInfo } from '@/types/services/settings'
 import { INITIAL_QUERY, cycleKind, emptyText, expand, openSourceMenu, pickSource, reduce, requery, shown as onShown, sourceOptions, toggleFilters, withItems, withSources, type Effect, type PanelState } from '@/utils/panel-state'
 import { DEFAULT_SHORTCUTS } from '@/utils/shortcuts'
+import { loadDismissed, offeredUpdate, saveDismissed } from '@/utils/update-offer'
 import { useUnlockAsk } from '@/components/unlock/use-unlock-ask'
 import { layoutById } from './layouts'
 import { useThumbs } from './use-thumbs'
@@ -22,6 +23,8 @@ export type PanelController = ReturnType<typeof usePanelController>
 
 const initial: PanelState = { query: INITIAL_QUERY, items: [], selected: 0 }
 const PREVIEW_DELAY = 300
+// the update notice plus the gap under it
+const UPDATE_H = parseFloat(size.controlSm) + 2 * parseFloat(space.s4) + 2 * parseFloat(border.stroke) + parseFloat(space.s12)
 const BAR = { width: parseFloat(size.panelW), height: parseFloat(size.collapsedBarH) }
 
 export function usePanelController() {
@@ -34,6 +37,9 @@ export function usePanelController() {
   const [dialog, setDialog] = useState<GroupDialog | null>(null)
   const [dragging, setDragging] = useState(false)
   const [notice, setNotice] = useState<NoticeKey | null>(null)
+  const [found, setFound] = useState<UpdateInfo | null>(null)
+  const [dismissed, setDismissed] = useState(loadDismissed)
+  const update = offeredUpdate(found, dismissed)
   const [keepOpen, setKeepOpen] = useState(false)
   const [shortcuts, setShortcuts] = useState(DEFAULT_SHORTCUTS)
   const [layoutId, setLayoutId] = useState('list')
@@ -138,18 +144,20 @@ export function usePanelController() {
         if (ref.current.sourceMenu !== undefined || ref.current.collapsed) commit(expand({ ...ref.current, sourceMenu: undefined }))
       }),
       onSettingsChanged(applySettings),
+      onUpdateChanged(setFound),
       onLockError((code) => code === 'lockKeyMissing' && setNotice(code)),
       onItemsChanged(() => {
         refetch(ref.current.query, visible.current)
         refetchFilters()
       }),
     ]
+    getUpdateService().then(setFound, console.error)
     return () => subs.forEach((p) => p.then((off) => off()))
   }, [])
 
   const [fitted, setFitted] = useState<number | null>(null)
   const { width, height, align, fit } = layout.window
-  const geometry = state.collapsed ? { ...BAR, align } : { width: (fit && fitted) || width, height, align }
+  const geometry = state.collapsed ? { ...BAR, align } : { width: (fit && fitted) || width, height: height + (fit && update ? UPDATE_H : 0), align }
   useEffect(() => {
     setPanelGeometryService(geometry).catch(console.error)
   }, [geometry.width, geometry.height, geometry.align])
@@ -184,6 +192,7 @@ export function usePanelController() {
     dialog,
     dragging,
     notice,
+    update,
     gated,
     ask,
     closeAsk,
@@ -198,6 +207,12 @@ export function usePanelController() {
     openSettings: () => {
       setMenu(null)
       openSettingsService().catch(console.error)
+    },
+    installUpdate: () => void installUpdateService().catch(console.error),
+    dismissUpdate: () => {
+      if (!update?.available) return
+      saveDismissed(update.available)
+      setDismissed(update.available)
     },
     setDialog,
     toggleKeepOpen,

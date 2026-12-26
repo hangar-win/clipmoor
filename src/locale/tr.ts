@@ -227,6 +227,7 @@ const tr = {
   upFailed: 'Denetlenemedi',
   upInstalling: 'İndiriliyor, ardından yeniden başlar…',
   upInstallFailed: 'Güncelleme yüklenemedi',
+  upDismiss: 'Bu sürüm için gösterme',
 }
 
 export type LocalizationKeys = typeof tr
