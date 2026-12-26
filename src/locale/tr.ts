@@ -117,6 +117,7 @@ const tr = {
   keyStorage: 'Anahtar saklama',
   keyTpm: 'TPM (bu cihaza bağlı)',
   keyDpapi: 'DPAPI (Windows kullanıcı hesabı)',
+  keyKeychain: 'macOS Anahtar Zinciri (bu Mac)',
   windowsHistory: 'Windows pano geçmişi açık: kopyaların orada şifresiz de tutuluyor.',
   openWindowsSettings: 'Windows ayarlarını aç',
   lockCanceled: 'Windows Hello iptal edildi. Kilit bir sonraki açılışta uygulanacak.',
@@ -199,3 +200,20 @@ const tr = {
 export type LocalizationKeys = typeof tr
 
 export default tr
+
+export const trMac: Partial<LocalizationKeys> = {
+  autostart: 'Girişte başlat',
+  lockKeyMissing: 'Kilit anahtarı Anahtar Zinciri’nde bulunamadı. Kilitli öğeler açılamıyor; sağ tık → Sil ile kaldırabilirsin.',
+  lockPending: 'Bekliyor: Touch ID onaylanınca geçmiş kilitlenir.',
+  relock: 'Ekran kilidinde, uykuda ve kullanıcı değişiminde yeniden kilitle',
+  lockAll: 'Tüm geçmişi Touch ID ile kilitle',
+  lockAllHint: 'Panel açılmadan önce Touch ID ya da parola istenir; bütün öğeler kilitli saklanır.',
+  lockCanceled: 'Touch ID iptal edildi. Kilit bir sonraki açılışta uygulanacak.',
+  excludedPlaceholder: 'KeePassXC',
+  scOpenHint: '⇧⌘V’ye dönmek için Varsayılana dön’e bas.',
+  scReserved: 'Bu kısayol macOS’a ayrılmış, seçilemez.',
+  scNeedsModifier: '⌘, ⌥ ya da ⌃ ile birlikte bas.',
+  scNoWin: '⌃ yalnızca paneli açma kısayolunda kullanılabilir.',
+  scQuickDigit: 'Değiştiriciyle birlikte 1–9 arası bir rakama bas (ör. ⌥1).',
+  scTyping: 'Aramaya yazmayla çakışır; ⌘ ya da ⌥ ekle.',
+}

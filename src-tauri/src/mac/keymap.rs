@@ -1,0 +1,103 @@
+const CMD: u64 = 0x10_0000;
+const SHIFT: u64 = 0x2_0000;
+const ALT: u64 = 0x8_0000;
+const CONTROL: u64 = 0x4_0000;
+
+const LETTERS: [(u16, u8); 26] = [
+    (0x00, b'A'), (0x0B, b'B'), (0x08, b'C'), (0x02, b'D'), (0x0E, b'E'), (0x03, b'F'), (0x05, b'G'), (0x04, b'H'), (0x22, b'I'), (0x26, b'J'), (0x28, b'K'), (0x25, b'L'), (0x2E, b'M'),
+    (0x2D, b'N'), (0x1F, b'O'), (0x23, b'P'), (0x0C, b'Q'), (0x0F, b'R'), (0x01, b'S'), (0x11, b'T'), (0x20, b'U'), (0x09, b'V'), (0x0D, b'W'), (0x07, b'X'), (0x10, b'Y'), (0x06, b'Z'),
+];
+const DIGITS: [u16; 10] = [0x1D, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19];
+const KEYPAD: [u16; 10] = [0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5B, 0x5C];
+const FKEYS: [u16; 20] = [0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F, 0x69, 0x6B, 0x71, 0x6A, 0x40, 0x4F, 0x50, 0x5A];
+
+const OTHER: [(u16, u32); 35] = [
+    (0x24, 0x0D), (0x4C, 0x0D), (0x30, 0x09), (0x31, 0x20), (0x33, 0x08), (0x35, 0x1B), (0x75, 0x2E), (0x73, 0x24), (0x77, 0x23), (0x74, 0x21), (0x79, 0x22),
+    (0x7B, 0x25), (0x7E, 0x26), (0x7C, 0x27), (0x7D, 0x28), (0x18, 0xBB), (0x1B, 0xBD), (0x1E, 0xDD), (0x21, 0xDB), (0x27, 0xDE), (0x29, 0xBA), (0x2A, 0xDC),
+    (0x2B, 0xBC), (0x2C, 0xBF), (0x2F, 0xBE), (0x32, 0xC0), (0x0A, 0xE2), (0x43, 0x6A), (0x45, 0x6B), (0x4E, 0x6D), (0x41, 0x6E), (0x4B, 0x6F), (0x47, 0x0C), (0x51, 0xBB), (0x72, 0x2F),
+];
+
+const MODIFIERS: [(u16, u32, u64, u64); 8] = [(0x37, 0xA2, 0x08, CMD), (0x36, 0xA3, 0x10, CMD), (0x38, 0xA0, 0x02, SHIFT), (0x3C, 0xA1, 0x04, SHIFT), (0x3A, 0xA4, 0x20, ALT), (0x3D, 0xA5, 0x40, ALT), (0x3B, 0x5B, 0x01, CONTROL), (0x3E, 0x5C, 0x2000, CONTROL)];
+
+pub fn vk(code: u16) -> Option<u32> {
+    let at = |list: &[u16]| list.iter().position(|&c| c == code).map(|i| i as u32);
+    LETTERS.iter().find(|(c, _)| *c == code).map(|&(_, l)| u32::from(l))
+        .or_else(|| at(&DIGITS).map(|i| 0x30 + i))
+        .or_else(|| at(&KEYPAD).map(|i| 0x60 + i))
+        .or_else(|| at(&FKEYS).map(|i| 0x70 + i))
+        .or_else(|| OTHER.iter().find(|(c, _)| *c == code).map(|&(_, v)| v))
+        .or_else(|| MODIFIERS.iter().find(|m| m.0 == code).map(|m| m.1))
+}
+
+fn side_down(device: u64, generic: u64, left: bool, flags: u64) -> bool {
+    let both = MODIFIERS.iter().filter(|m| m.3 == generic).fold(0, |a, m| a | m.2);
+    flags & device != 0 || (left && flags & both == 0 && flags & generic != 0)
+}
+
+pub fn vk_down(vk: u32, flags: u64) -> bool {
+    let generic = match vk {
+        0x11 => Some(CMD),
+        0x10 => Some(SHIFT),
+        0x12 => Some(ALT),
+        _ => None,
+    };
+    if let Some(g) = generic {
+        return flags & g != 0;
+    }
+    MODIFIERS.iter().position(|m| m.1 == vk).is_some_and(|i| side_down(MODIFIERS[i].2, MODIFIERS[i].3, i % 2 == 0, flags))
+}
+
+pub fn modifier_down(code: u16, flags: u64) -> Option<bool> {
+    MODIFIERS.iter().find(|m| m.0 == code).map(|m| vk_down(m.1, flags))
+}
+
+pub fn system_chord(vk: u32, flags: u64) -> bool {
+    flags & CMD != 0 && matches!(vk, 0x09 | 0xC0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letters_digits_and_navigation_map_to_virtual_keys() {
+        assert_eq!([0x00, 0x09, 0x06, 0x0C].map(vk), [Some(0x41), Some(0x56), Some(0x5A), Some(0x51)]);
+        assert_eq!([0x1D, 0x12, 0x19].map(vk), [Some(0x30), Some(0x31), Some(0x39)]);
+        assert_eq!([0x53, 0x5C].map(vk), [Some(0x61), Some(0x69)]);
+        assert_eq!([0x24, 0x30, 0x31, 0x33, 0x35, 0x7E, 0x7D].map(vk), [Some(0x0D), Some(0x09), Some(0x20), Some(0x08), Some(0x1B), Some(0x26), Some(0x28)]);
+        assert_eq!([0x7A, 0x6F].map(vk), [Some(0x70), Some(0x7B)]);
+        assert_eq!([0x3F, 0x39, 0x66].map(vk), [None, None, None]);
+    }
+
+    #[test]
+    fn command_is_ctrl_option_is_alt_control_is_win() {
+        assert_eq!([0x37, 0x36, 0x38, 0x3C, 0x3A, 0x3D, 0x3B, 0x3E].map(vk), [0xA2, 0xA3, 0xA0, 0xA1, 0xA4, 0xA5, 0x5B, 0x5C].map(Some));
+    }
+
+    #[test]
+    fn modifier_sides_follow_device_bits() {
+        let left_cmd = CMD | 0x08;
+        assert_eq!(modifier_down(0x37, left_cmd), Some(true));
+        assert_eq!(modifier_down(0x36, left_cmd), Some(false));
+        assert_eq!(modifier_down(0x36, CMD | 0x10), Some(true));
+        assert_eq!(modifier_down(0x37, CMD | 0x10), Some(false));
+        assert_eq!(modifier_down(0x37, 0), Some(false));
+        assert_eq!(modifier_down(0x00, left_cmd), None);
+        assert!(vk_down(0x11, CMD | 0x10) && !vk_down(0x11, SHIFT));
+    }
+
+    #[test]
+    fn generic_flag_without_device_bits_counts_as_the_left_key() {
+        assert!(vk_down(0xA2, CMD) && !vk_down(0xA3, CMD));
+        assert!(vk_down(0xA0, SHIFT) && vk_down(0xA4, ALT) && vk_down(0x5B, CONTROL));
+        assert!(!vk_down(0xA4, SHIFT));
+    }
+
+    #[test]
+    fn command_tab_and_backtick_stay_with_the_system() {
+        assert!(system_chord(0x09, CMD | 0x08));
+        assert!(system_chord(0xC0, CMD));
+        assert!(!system_chord(0x09, 0));
+        assert!(!system_chord(0x56, CMD));
+    }
+}

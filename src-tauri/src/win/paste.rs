@@ -31,7 +31,7 @@ fn system_down(vk: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000 != 0 }
 }
 
-pub fn send_ctrl_v() -> windows::core::Result<()> {
+pub fn send_paste() -> windows::core::Result<()> {
     let shifts: Vec<_> = [VK_LSHIFT, VK_RSHIFT].into_iter().filter(|&s| system_down(s)).collect();
     let keys = ctrl_v_keys(system_down(VK_CONTROL), &shifts);
     send(&keys.into_iter().map(|(vk, up)| key(vk, up)).collect::<Vec<_>>())

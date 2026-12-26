@@ -1,4 +1,5 @@
 import { t } from '@/lib/locale'
+import { isMac } from '@/lib/platform'
 import type { Chord, Mods, Settings, Shortcuts } from '@/types/services/settings'
 import type { NavAction, NavKey, NavMap } from '@/types/panel-layout'
 
@@ -6,7 +7,7 @@ const NONE: Mods = { ctrl: false, shift: false, alt: false, win: false }
 const ENTER = 0x0d
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
-  open: { ...NONE, win: true, key: 0x56 },
+  open: isMac ? { ...NONE, ctrl: true, shift: true, key: 0x56 } : { ...NONE, win: true, key: 0x56 },
   paste: { ...NONE, key: ENTER },
   copy: { ...NONE, shift: true, key: ENTER },
   plainPaste: { ...NONE, ctrl: true, shift: true, key: ENTER },
@@ -32,20 +33,21 @@ export function keyName(vk: number): string {
   return NAMES[vk] ?? `0x${vk.toString(16).toUpperCase()}`
 }
 
-const modNames = (m: Mods) => [m.win && 'Win', m.ctrl && 'Ctrl', m.alt && 'Alt', m.shift && 'Shift'].filter(Boolean) as string[]
+const modNames = (m: Mods) => (isMac ? [m.win && '⌃', m.alt && '⌥', m.shift && '⇧', m.ctrl && '⌘'] : [m.win && 'Win', m.ctrl && 'Ctrl', m.alt && 'Alt', m.shift && 'Shift']).filter(Boolean) as string[]
+const JOIN = isMac ? '' : '+'
 
-export const formatChord = (c: Chord) => [...modNames(c), keyName(c.key)].join('+')
-export const formatQuick = (m: Mods) => [...modNames(m), '1–9'].join('+')
-export const quickHint = (m: Mods, n: number) => `${modNames(m).join('+')} ${n}`
+export const formatChord = (c: Chord) => [...modNames(c), keyName(c.key)].join(JOIN)
+export const formatQuick = (m: Mods) => [...modNames(m), '1–9'].join(JOIN)
+export const quickHint = (m: Mods, n: number) => `${modNames(m).join(JOIN)} ${n}`
 
 const ARROWS: [NavKey, string][] = [['up', '↑'], ['down', '↓'], ['left', '←'], ['right', '→']]
 export const navHint = (nav: NavMap, ...actions: NavAction[]) => ARROWS.filter(([k]) => actions.includes(nav[k]!)).map(([, glyph]) => glyph).join('')
 
-const MODIFIER_KEYS = [16, 17, 18, 91, 92]
+const MODIFIER_KEYS = isMac ? [16, 17, 18, 91, 93] : [16, 17, 18, 91, 92]
 
 export function chordFromKey(e: { keyCode: number; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }): Chord | null {
   if (!e.keyCode || MODIFIER_KEYS.includes(e.keyCode)) return null
-  return { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, win: e.metaKey, key: e.keyCode }
+  return isMac ? { ctrl: e.metaKey, shift: e.shiftKey, alt: e.altKey, win: e.ctrlKey, key: e.keyCode } : { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, win: e.metaKey, key: e.keyCode }
 }
 
 export type Action = keyof Shortcuts

@@ -5,7 +5,6 @@ pub mod hook;
 pub mod keywrap;
 pub mod panel_window;
 pub mod paste;
-pub mod paste_flow;
 pub mod session;
 pub mod source_app;
 pub mod text_input;

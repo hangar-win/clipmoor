@@ -119,6 +119,7 @@ const en: LocalizationKeys = {
   keyStorage: 'Key storage',
   keyTpm: 'TPM (bound to this device)',
   keyDpapi: 'DPAPI (Windows user account)',
+  keyKeychain: 'macOS Keychain (this Mac)',
   windowsHistory: 'Windows clipboard history is on: your copies are also kept there unencrypted.',
   openWindowsSettings: 'Open Windows settings',
   lockCanceled: 'Windows Hello was canceled. The lock applies the next time you unlock.',
@@ -199,3 +200,20 @@ const en: LocalizationKeys = {
 }
 
 export default en
+
+export const enMac: Partial<LocalizationKeys> = {
+  autostart: 'Start at login',
+  lockKeyMissing: 'The lock key was not found in the Keychain. Locked items cannot be opened; remove them with right-click → Delete.',
+  lockPending: 'Pending: history is locked once Touch ID is confirmed.',
+  relock: 'Lock again on screen lock, sleep and user switch',
+  lockAll: 'Lock all history with Touch ID',
+  lockAllHint: 'Touch ID or your password is asked before the panel opens; every item is stored locked.',
+  lockCanceled: 'Touch ID was canceled. The lock applies the next time you unlock.',
+  excludedPlaceholder: 'KeePassXC',
+  scOpenHint: 'Press Reset to go back to ⇧⌘V.',
+  scReserved: 'macOS reserves this shortcut; pick another.',
+  scNeedsModifier: 'Press it together with ⌘, ⌥ or ⌃.',
+  scNoWin: '⌃ only works in the open shortcut.',
+  scQuickDigit: 'Press the modifier with a digit from 1 to 9 (e.g. ⌥1).',
+  scTyping: 'This clashes with typing in search; add ⌘ or ⌥.',
+}

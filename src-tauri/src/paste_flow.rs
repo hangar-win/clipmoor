@@ -7,7 +7,7 @@ use crate::clip::write_plan;
 use crate::event;
 use crate::keys::{PasteMode, mode_for};
 use crate::settings::Settings;
-use crate::win::{clipboard, hook, panel_window, paste};
+use crate::platform::{clipboard, hook, panel_window, paste};
 
 fn resolve_mode(mode: Option<PasteMode>, mods: impl FnOnce() -> (bool, bool)) -> PasteMode {
     mode.unwrap_or_else(|| {
@@ -47,7 +47,7 @@ pub fn activate(app: &AppHandle, id: i64, mode: Option<PasteMode>) -> Result<(),
     }
     if sends_paste(mode) {
         panel_window::restore_foreground(app.state::<crate::PanelCtl>().target());
-        paste::send_ctrl_v().map_err(|e| e.to_string())?;
+        paste::send_paste().map_err(|e| e.to_string())?;
     }
     Ok(())
 }

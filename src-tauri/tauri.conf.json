@@ -10,9 +10,11 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "panel",
+        "acceptFirstMouse": true,
         "create": false,
         "title": "Clipmoor",
         "url": "index.html",

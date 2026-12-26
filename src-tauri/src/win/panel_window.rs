@@ -1,5 +1,9 @@
 use std::sync::Mutex;
+use std::sync::atomic::Ordering;
 
+use tauri::WebviewWindow;
+
+use crate::PanelCtl;
 use crate::placement::{self, Align, Rect};
 use crate::win::caret;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -7,6 +11,42 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+impl PanelCtl {
+    pub fn panel(&self) -> HWND {
+        HWND(self.panel as _)
+    }
+
+    pub fn preview(&self) -> HWND {
+        HWND(self.preview as _)
+    }
+
+    pub fn target(&self) -> HWND {
+        HWND(self.target.load(Ordering::Relaxed) as _)
+    }
+
+    pub fn set_target(&self, hwnd: HWND) {
+        self.target.store(hwnd.0 as isize, Ordering::Relaxed);
+    }
+}
+
+pub fn init_panel(window: &WebviewWindow) -> Result<isize, Box<dyn std::error::Error>> {
+    let hwnd = window.hwnd()?;
+    make_noactivate(hwnd)?;
+    pin_in_place(hwnd)?;
+    Ok(hwnd.0 as isize)
+}
+
+pub fn init_preview(window: &WebviewWindow) -> Result<isize, Box<dyn std::error::Error>> {
+    let hwnd = window.hwnd()?;
+    make_noactivate(hwnd)?;
+    Ok(hwnd.0 as isize)
+}
+
+pub fn prompt_owner(ctl: &PanelCtl) -> isize {
+    let owner = if is_visible(ctl.panel()) { ctl.target() } else { foreground() };
+    owner.0 as isize
+}
 
 pub fn make_noactivate(hwnd: HWND) -> windows::core::Result<()> {
     let want = (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW).0 as isize;

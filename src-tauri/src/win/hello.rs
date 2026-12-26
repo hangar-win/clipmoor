@@ -77,8 +77,8 @@ pub fn delete_credential() -> windows::core::Result<()> {
     KeyCredentialManager::DeleteAsync(&name)?.join()
 }
 
-pub fn sign(hwnd: HWND, create: bool) -> Result<Vec<u8>, String> {
-    match sign_raw(hwnd, create) {
+pub fn sign(owner: isize, create: bool) -> Result<Vec<u8>, String> {
+    match sign_raw(HWND(owner as _), create) {
         Ok(Ok(sig)) => Ok(sig),
         Ok(Err(s)) if s == KeyCredentialStatus::NotFound => Err(KEY_MISSING.into()),
         Ok(Err(s)) if s == KeyCredentialStatus::UserCanceled => Err(CANCELED.into()),

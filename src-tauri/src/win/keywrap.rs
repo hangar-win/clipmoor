@@ -31,6 +31,15 @@ pub enum WrapMethod {
     Dpapi,
 }
 
+impl WrapMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WrapMethod::Tpm => "tpm",
+            WrapMethod::Dpapi => "dpapi",
+        }
+    }
+}
+
 pub fn load_or_create(path: &Path, on_first_run: impl FnOnce()) -> anyhow::Result<(MasterKey, WrapMethod)> {
     match fs::read(path) {
         Ok(file) => {

@@ -7,10 +7,11 @@ import { Notice } from '@/components/ui/notice'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { colors } from '@/lib/tokens.stylex'
 import { t } from '@/lib/locale'
+import { isMac } from '@/lib/platform'
 import type { I18NKeys } from '@/locale'
 import { SECTIONS, railStep, type Section } from '@/utils/sections'
 import { check, formatChord, isDefaultShortcut, isWinV, shortcutText, type Action, type Verdict } from '@/utils/shortcuts'
-import type { Mode, Theme, UpdateInfo, UpdateStatus } from '@/types/services/settings'
+import type { AppInfo, Mode, Theme, UpdateInfo, UpdateStatus } from '@/types/services/settings'
 import type { SettingsController } from './use-settings-controller'
 import { ink } from '@/tokens.stylex'
 import { Choice, NumberField, Row, ShortcutRow, Toggle } from './controls'
@@ -36,6 +37,7 @@ const settingsInk = stylex.createTheme(ink, {
 })
 
 const ACTIONS: [Action, I18NKeys, I18NKeys?][] = [['open', 'scOpen', 'scOpenHint'], ['paste', 'paste'], ['copy', 'copy'], ['plainPaste', 'plainPaste'], ['pin', 'pin'], ['preview', 'preview'], ['close', 'scClose'], ['source', 'sourceFilter'], ['quick', 'quickNumber', 'scQuickHint']]
+const KEY_TEXT: Record<AppInfo['keyMethod'], I18NKeys> = { tpm: 'keyTpm', dpapi: 'keyDpapi', keychain: 'keyKeychain' }
 const LABEL = Object.fromEntries(ACTIONS.map(([a, k]) => [a, k])) as Record<Action, I18NKeys>
 const themeMode = (theme: Theme): Mode => (theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
 const verdictText = (v: Verdict) => (v.error === 'scConflict' ? t('scConflict').replace('{name}', t(LABEL[v.clash!])) : t((v.error ?? v.warn)!))
@@ -110,7 +112,7 @@ export function SettingsView({ settings: c }: { settings: SettingsController }) 
       <>
         {info?.settingsReset && <Notice role="alert" variant="warning">{t('settingsReset')}</Notice>}
         <section {...stylex.props(s.section)}>
-          <Toggle label={winV ? 'takeover' : 'takeoverAlso'} hint={winV ? 'takeoverHint' : 'takeoverAlsoHint'} checked={cfg.takeover} onChange={(takeover) => update({ takeover })} />
+          {!isMac && <Toggle label={winV ? 'takeover' : 'takeoverAlso'} hint={winV ? 'takeoverHint' : 'takeoverAlsoHint'} checked={cfg.takeover} onChange={(takeover) => update({ takeover })} />}
           <Toggle label="autostart" checked={info?.autostart ?? false} onChange={c.setAutostart} />
           <Choice label="language" value={cfg.language} options={[['system', 'langSystem'], ['tr', 'langTr'], ['en', 'langEn']]} onChange={(language) => update({ language })} />
           {updates && (
@@ -182,7 +184,7 @@ export function SettingsView({ settings: c }: { settings: SettingsController }) 
             <form onSubmit={(e) => { e.preventDefault(); exclude(app) }} {...stylex.props(s.inline)}>
               <input aria-label={t('secExcluded')} placeholder={t('excludedPlaceholder')} spellCheck={false} value={app} onChange={(e) => setApp(e.target.value)} {...stylex.props(s.input, s.focus, s.grow)} />
               <Button type="submit" disabled={!app.trim()}>{t('add')}</Button>
-              <Button onClick={() => picker.current?.click()}>{t('pickApp')}</Button>
+              {!isMac && <Button onClick={() => picker.current?.click()}>{t('pickApp')}</Button>}
               <input ref={picker} type="file" accept=".exe" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) exclude(f.name); e.target.value = '' }} />
             </form>
             {c.suggestions.length > 0 && (
@@ -227,7 +229,7 @@ export function SettingsView({ settings: c }: { settings: SettingsController }) 
           <Toggle label="relock" checked={cfg.relockOnSessionChange} onChange={(relockOnSessionChange) => update({ relockOnSessionChange })} />
           {info && (
             <Row label="keyStorage">
-              <span {...stylex.props(s.hint)}>{t(info.keyMethod === 'tpm' ? 'keyTpm' : 'keyDpapi')}</span>
+              <span {...stylex.props(s.hint)}>{t(KEY_TEXT[info.keyMethod])}</span>
             </Row>
           )}
         </section>

@@ -6,7 +6,6 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter, Manager};
-use windows::Win32::Foundation::HWND;
 use zeroize::Zeroizing;
 
 use crate::capture::{self, CaptureContext, CaptureDecision, RawClip};
@@ -14,12 +13,13 @@ use crate::classify::classify;
 use crate::clip::ClipFormats;
 use crate::crypto::{self, CryptoError, Keys, LockRoot, lock_root};
 use crate::event;
-use crate::keys::Release;
+use crate::keys::{Hold, Release, hold_open};
 use crate::lock::UnlockWindow;
 use crate::settings::{self, Settings};
 use crate::store::{self, Item, NewClip, Store, StoreError};
-use crate::win::hook::{self, Hold, HookHandle};
-use crate::win::{clipboard, hello, keywrap, panel_window, tray};
+use crate::platform::hook::HookHandle;
+use crate::platform::{clipboard, hello, keywrap, panel_window};
+use crate::tray;
 
 const RETENTION_EVERY: u32 = 50;
 const OWN_ECHO: Duration = Duration::from_secs(2);
@@ -224,7 +224,7 @@ pub fn apply_settings(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Re
     hook.set_takeover(s.takeover);
     hook.set_shortcuts(s.shortcuts);
     hook.set_position(s.panel_position);
-    hook.hold_open(Hold::KeepOpen, s.keep_panel_open);
+    hold_open(Hold::KeepOpen, s.keep_panel_open);
     tray::set_language(app, s.language);
     let _ = app.emit(event::SETTINGS_CHANGED, &s);
     let _ = app.emit(event::ITEMS_CHANGED, ());
@@ -273,17 +273,16 @@ fn try_unlock(app: &AppHandle) -> Result<(), String> {
 fn prompt(app: &AppHandle, create: bool) -> Result<Vec<u8>, String> {
     let hook = app.state::<HookHandle>();
     let ctl = app.state::<crate::PanelCtl>();
-    let target = if panel_window::is_visible(ctl.panel()) { ctl.target() } else { panel_window::foreground() };
-    let target = target.0 as isize;
-    hook.hold_open(Hold::Prompt, true);
+    let owner = panel_window::prompt_owner(&ctl);
+    hold_open(Hold::Prompt, true);
     hook.set_released(Release::Prompt, true);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = tx.send(hello::sign(HWND(target as _), create));
+        let _ = tx.send(hello::sign(owner, create));
     });
     let sig = rx.recv_timeout(PROMPT_TIMEOUT).unwrap_or_else(|_| Err(hello::CANCELED.to_string()));
     hook.set_released(Release::Prompt, false);
-    hook.hold_open(Hold::Prompt, false);
+    hold_open(Hold::Prompt, false);
     sig
 }
 
@@ -315,18 +314,16 @@ pub fn now() -> i64 {
 pub fn init(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = APP.set(app.handle().clone());
     let dir = app.path().app_local_data_dir()?;
+    std::fs::create_dir_all(&dir)?;
     let (settings, settings_reset) = settings::load(&settings::file(&dir));
     tray::create(app.handle(), settings.language)?;
     let handle = app.handle().clone();
     let (master, method) = keywrap::load_or_create(&dir.join("master.key"), || tray::set_busy(&handle, true))?;
     tray::set_busy(app.handle(), false);
     let mut core = open_core(&dir, Keys::new(master), settings)?;
-    core.key_method = match method {
-        keywrap::WrapMethod::Tpm => "tpm",
-        keywrap::WrapMethod::Dpapi => "dpapi",
-    };
+    core.key_method = method.as_str();
     core.settings_reset = settings_reset;
-    hook::hold_open(Hold::KeepOpen, core.settings.keep_panel_open);
+    hold_open(Hold::KeepOpen, core.settings.keep_panel_open);
     PANEL_LOCKED.store(core.needs_panel_unlock(), Ordering::Relaxed);
     app.manage(Mutex::new(core));
     let (tx, rx) = mpsc::channel();

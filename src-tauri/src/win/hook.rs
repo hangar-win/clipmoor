@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::PanelCtl;
 use crate::event;
-use crate::keys::{HookAction, HookState, KeyEvent, PanelKey, Release, Shortcuts};
+use crate::keys::{HookAction, HookState, KeyEvent, Outside, PanelKey, Release, Shortcuts, outside};
 use crate::placement::{self, Align, Method, Rect};
 use crate::settings::PanelPosition;
 use crate::win::caret::{self, CaretWorker};
@@ -30,7 +30,6 @@ static JOBS: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
 static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
 static PANEL: AtomicIsize = AtomicIsize::new(0);
 static MODS: AtomicU8 = AtomicU8::new(0);
-static HOLD: AtomicU8 = AtomicU8::new(0);
 static UNLOCKING: AtomicBool = AtomicBool::new(false);
 static POSITION: Mutex<PanelPosition> = Mutex::new(PanelPosition::Caret);
 static AT_MOUSE: AtomicBool = AtomicBool::new(false);
@@ -64,10 +63,6 @@ impl HookHandle {
         state().set_shortcuts(s);
     }
 
-    pub fn hold_open(&self, reason: Hold, on: bool) {
-        hold_open(reason, on);
-    }
-
     pub fn set_position(&self, p: PanelPosition) {
         *POSITION.lock().unwrap_or_else(|e| e.into_inner()) = p;
     }
@@ -75,37 +70,6 @@ impl HookHandle {
     pub fn mods(&self) -> (bool, bool) {
         let m = MODS.load(Ordering::Relaxed);
         (m & 1 != 0, m & 2 != 0)
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Hold {
-    Prompt = 1,
-    KeepOpen = 2,
-}
-
-pub fn hold_open(reason: Hold, on: bool) {
-    if on {
-        HOLD.fetch_or(reason as u8, Ordering::Relaxed);
-    } else {
-        HOLD.fetch_and(!(reason as u8), Ordering::Relaxed);
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Outside {
-    Ignore,
-    Release,
-    Close,
-}
-
-fn outside(hold: u8) -> Outside {
-    if hold & Hold::Prompt as u8 != 0 {
-        Outside::Ignore
-    } else if hold & Hold::KeepOpen as u8 != 0 {
-        Outside::Release
-    } else {
-        Outside::Close
     }
 }
 
@@ -145,7 +109,7 @@ pub fn spawn(app: AppHandle, takeover: bool, shortcuts: Shortcuts) -> HookHandle
         s.set_shortcuts(shortcuts);
         Mutex::new(s)
     });
-    PANEL.store(app.state::<PanelCtl>().hwnd, Ordering::Relaxed);
+    PANEL.store(app.state::<PanelCtl>().panel, Ordering::Relaxed);
     let (tx, rx) = mpsc::channel();
     let _ = JOBS.set(Mutex::new(tx));
     std::thread::spawn(move || {
@@ -247,12 +211,12 @@ fn run(app: &AppHandle, job: Job, caret: &CaretWorker) {
             }
         }
         Job::OpenSettings => {
-            if outside(HOLD.load(Ordering::Relaxed)) == Outside::Close {
+            if outside() == Outside::Close {
                 close(app);
             } else {
                 state().set_panel_open(false);
             }
-            crate::win::tray::open_settings(app);
+            crate::tray::open_settings(app);
         }
         Job::Key(k) => {
             let _ = app.emit_to("panel", event::PANEL_KEY, k);
@@ -266,13 +230,13 @@ fn run(app: &AppHandle, job: Job, caret: &CaretWorker) {
             });
         }
         Job::Click(pt) => {
-            let act = outside(HOLD.load(Ordering::Relaxed));
+            let act = outside();
             if act != Outside::Ignore && panel_window::is_visible(panel()) && !contains(panel_window::rect(panel()), pt) {
                 if act == Outside::Close { close(app) } else { state().set_panel_open(false) }
             }
         }
         Job::Foreground(fg) => {
-            let act = outside(HOLD.load(Ordering::Relaxed));
+            let act = outside();
             let ctl = app.state::<PanelCtl>();
             let fg = HWND(fg as _);
             if act != Outside::Ignore && panel_window::is_visible(panel()) && foreign_foreground(fg, ctl.panel(), ctl.target()) {
@@ -458,21 +422,6 @@ mod tests {
     }
 
     const PANEL_RECT: RECT = RECT { left: 100, top: 100, right: 548, bottom: 740 };
-
-    #[test]
-    fn hold_reasons_combine_and_release_independently() {
-        let now = || outside(HOLD.load(Ordering::Relaxed));
-        hold_open(Hold::KeepOpen, true);
-        hold_open(Hold::Prompt, true);
-        let both = now();
-        hold_open(Hold::Prompt, false);
-        let kept = now();
-        hold_open(Hold::Prompt, true);
-        hold_open(Hold::KeepOpen, false);
-        let prompting = now();
-        hold_open(Hold::Prompt, false);
-        assert_eq!([both, kept, prompting, now()], [Outside::Ignore, Outside::Release, Outside::Ignore, Outside::Close]);
-    }
 
     #[test]
     fn only_button_downs_count_as_clicks() {

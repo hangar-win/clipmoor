@@ -64,6 +64,7 @@ pub enum Method {
     Gti,
     Msaa,
     Uia,
+    Ax,
     Mouse,
     Center,
 }

@@ -101,6 +101,11 @@ pub fn decide_capture(raw: RawClip, ctx: &CaptureContext) -> CaptureDecision {
     CaptureDecision::Store(f)
 }
 
+pub fn search_text(s: &str) -> Option<String> {
+    let line = s.lines().map(str::trim).find(|l| !l.is_empty())?;
+    Some(line.chars().take(256).collect())
+}
+
 pub fn thumbnail(png: &[u8]) -> Option<Vec<u8>> {
     let img = decode_png(png)?;
     if img.height() <= THUMB_HEIGHT {
@@ -199,6 +204,15 @@ mod tests {
     fn empty_clip_skipped() {
         assert_eq!(decide_capture(raw(None), &ctx()), CaptureDecision::Skip(SkipReason::Empty));
         assert_eq!(decide_capture(raw(Some("")), &ctx()), CaptureDecision::Skip(SkipReason::Empty));
+    }
+
+    #[test]
+    fn search_text_is_first_trimmed_line_capped() {
+        assert_eq!(search_text("  merhaba dünya  \r\nikinci"), Some("merhaba dünya".into()));
+        assert_eq!(search_text("\n\nüçüncü"), Some("üçüncü".into()));
+        assert_eq!(search_text("   "), None);
+        assert_eq!(search_text(&"ş".repeat(300)).map(|s| s.chars().count()), Some(256));
+        assert_eq!(search_text("a\tb"), Some("a\tb".into()));
     }
 
     #[test]

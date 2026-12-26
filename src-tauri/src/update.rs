@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::event;
-use crate::win::tray;
+use crate::tray;
 
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 

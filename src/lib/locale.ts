@@ -1,4 +1,5 @@
-import { en, tr, type I18NKeys, type LocaleType } from '@/locale'
+import { en, enMac, tr, trMac, type I18NKeys, type LocaleType } from '@/locale'
+import { isMac } from '@/lib/platform'
 
 let dict: Record<I18NKeys, string> = tr
 
@@ -7,7 +8,7 @@ export function resolveLang(language: 'system' | LocaleType, locale: string): Lo
 }
 
 export function setLang(l: LocaleType): void {
-  dict = l === 'en' ? en : tr
+  dict = { ...(l === 'en' ? en : tr), ...(isMac ? (l === 'en' ? enMac : trMac) : {}) }
   if (typeof document !== 'undefined') document.documentElement.lang = l
 }
 

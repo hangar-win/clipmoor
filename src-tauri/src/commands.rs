@@ -6,7 +6,8 @@ use crate::placement::Align;
 use crate::search::{self, Query};
 use crate::settings::Settings;
 use crate::store::{self, Group, Item, LockSource};
-use crate::win::{hook, panel_window, paste_flow, tray};
+use crate::paste_flow;
+use crate::platform::{hook, panel_window, tray};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder, WindowsEnableMode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -301,7 +302,8 @@ pub fn recent_sources(app: AppHandle) -> Vec<String> {
 
 fn autolaunch(app: &AppHandle) -> Result<AutoLaunch, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    AutoLaunchBuilder::new().set_app_name(&app.package_info().name).set_app_path(&format!("\"{}\"", exe.display())).set_windows_enable_mode(WindowsEnableMode::CurrentUser).build().map_err(|e| e.to_string())
+    let path = if cfg!(windows) { format!("\"{}\"", exe.display()) } else { exe.display().to_string() };
+    AutoLaunchBuilder::new().set_app_name(&app.package_info().name).set_app_path(&path).set_windows_enable_mode(WindowsEnableMode::CurrentUser).build().map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]

@@ -160,16 +160,11 @@ fn utf16(b: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
-pub fn search_text(s: &str) -> Option<String> {
-    let line = s.lines().map(str::trim).find(|l| !l.is_empty())?;
-    Some(line.chars().take(256).collect())
-}
-
 pub fn text_for_search() -> Option<String> {
     open().ok()?;
     let plain = get(CF_UNICODETEXT.0 as u32);
     let _ = unsafe { CloseClipboard() };
-    search_text(&utf16(&plain?))
+    capture::search_text(&utf16(&plain?))
 }
 
 fn read_open(source_exe: &str) -> (ClipMarkers, ClipFormats, Option<Vec<u8>>) {
@@ -252,15 +247,6 @@ pub fn start_listener(tx: Sender<RawClip>, on_session: impl Fn() + Send + Sync +
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn search_text_is_first_trimmed_line_capped() {
-        assert_eq!(search_text("  merhaba dünya  \r\nikinci"), Some("merhaba dünya".into()));
-        assert_eq!(search_text("\n\nüçüncü"), Some("üçüncü".into()));
-        assert_eq!(search_text("   "), None);
-        assert_eq!(search_text(&"ş".repeat(300)).map(|s| s.chars().count()), Some(256));
-        assert_eq!(search_text("a\tb"), Some("a\tb".into()));
-    }
 
     #[test]
     fn open_backoff_grows_and_caps() {

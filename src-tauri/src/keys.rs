@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -57,6 +58,10 @@ pub struct Chord {
 }
 
 const WIN_V: Chord = Chord { mods: Mods::WIN, key: VK_V };
+#[cfg(target_os = "macos")]
+const DEFAULT_OPEN: Chord = Chord { mods: Mods { ctrl: true, shift: true, alt: false, win: false }, key: VK_V };
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_OPEN: Chord = WIN_V;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -75,7 +80,7 @@ pub struct Shortcuts {
 impl Default for Shortcuts {
     fn default() -> Self {
         Self {
-            open: WIN_V,
+            open: DEFAULT_OPEN,
             paste: Chord { mods: Mods::NONE, key: VK_RETURN },
             copy: Chord { mods: Mods::SHIFT, key: VK_RETURN },
             plain_paste: Chord { mods: Mods { ctrl: true, shift: true, ..Mods::NONE }, key: VK_RETURN },
@@ -154,6 +159,40 @@ fn is_typable(vk: u32) -> bool {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum Hold {
+    Prompt = 1,
+    KeepOpen = 2,
+}
+
+static HOLD: AtomicU8 = AtomicU8::new(0);
+
+pub fn hold_open(reason: Hold, on: bool) {
+    if on {
+        HOLD.fetch_or(reason as u8, Ordering::Relaxed);
+    } else {
+        HOLD.fetch_and(!(reason as u8), Ordering::Relaxed);
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outside {
+    Ignore,
+    Release,
+    Close,
+}
+
+pub fn outside() -> Outside {
+    let hold = HOLD.load(Ordering::Relaxed);
+    if hold & Hold::Prompt as u8 != 0 {
+        Outside::Ignore
+    } else if hold & Hold::KeepOpen as u8 != 0 {
+        Outside::Release
+    } else {
+        Outside::Close
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub enum Release {
     Dialog = 1,
     Prompt = 2,
@@ -170,11 +209,12 @@ pub struct HookState {
     probe: Option<fn(u32) -> bool>,
     shortcuts: Shortcuts,
     recording: bool,
+    alt_types: bool,
 }
 
 impl HookState {
     pub fn new(takeover: bool) -> Self {
-        Self { takeover, panel_open: false, released: 0, win_down: false, win_consumed: false, held: HashSet::new(), state: [0; 256], probe: None, shortcuts: Shortcuts::default(), recording: false }
+        Self { takeover, panel_open: false, released: 0, win_down: false, win_consumed: false, held: HashSet::new(), state: [0; 256], probe: None, shortcuts: Shortcuts::default(), recording: false, alt_types: false }
     }
 
     pub fn with_probe(takeover: bool, probe: fn(u32) -> bool) -> Self {
@@ -215,6 +255,7 @@ impl HookState {
         wanted.contains(&self.held_mods())
     }
 
+    #[cfg(windows)]
     pub fn set_takeover(&mut self, on: bool) {
         self.takeover = on;
     }
@@ -225,6 +266,11 @@ impl HookState {
 
     pub fn set_recording(&mut self, on: bool) {
         self.recording = on;
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub fn set_alt_types(&mut self, on: bool) {
+        self.alt_types = on;
     }
 
     pub fn set_panel_open(&mut self, open: bool) {
@@ -239,6 +285,7 @@ impl HookState {
         if on { self.released |= reason as u8 } else { self.released &= !(reason as u8) }
     }
 
+    #[cfg(any(windows, test))]
     pub fn key_state(&self) -> &[u8; 256] {
         &self.state
     }
@@ -348,7 +395,7 @@ impl HookState {
         if let Some(key) = self.bound(vk, held) {
             return HookAction::Forward(key);
         }
-        if alt && !ctrl {
+        if alt && !ctrl && !self.alt_types {
             return HookAction::Pass;
         }
         let command = ctrl && !alt;
@@ -793,6 +840,31 @@ mod tests {
             assert_eq!(h.decide(u(0x09)), HookAction::Pass);
         }
         assert_eq!(h.decide(u(0xA4)), HookAction::Pass);
+    }
+
+    #[test]
+    fn hold_reasons_combine_and_release_independently() {
+        hold_open(Hold::KeepOpen, true);
+        hold_open(Hold::Prompt, true);
+        let both = outside();
+        hold_open(Hold::Prompt, false);
+        let kept = outside();
+        hold_open(Hold::Prompt, true);
+        hold_open(Hold::KeepOpen, false);
+        let prompting = outside();
+        hold_open(Hold::Prompt, false);
+        assert_eq!([both, kept, prompting, outside()], [Outside::Ignore, Outside::Release, Outside::Ignore, Outside::Close]);
+    }
+
+    #[test]
+    fn alt_types_into_search_when_alt_is_the_character_key() {
+        let mut h = open_panel();
+        h.set_alt_types(true);
+        h.decide(d(0xA4));
+        assert_eq!(h.decide(d(0x51)), HookAction::Translate);
+        assert_eq!(h.decide(u(0x51)), HookAction::Swallow);
+        h.set_shortcuts(Shortcuts { quick: Mods { alt: true, ..Mods::default() }, ..Shortcuts::default() });
+        assert_eq!(h.decide(d(0x33)), HookAction::Forward(PanelKey::Quick { n: 3 }));
     }
 
     #[test]
