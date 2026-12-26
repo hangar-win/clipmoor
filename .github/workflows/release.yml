@@ -10,7 +10,17 @@ permissions:
 
 jobs:
   release:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      # One at a time: both jobs write to the same draft release and latest.json.
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -24,6 +34,8 @@ jobs:
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -49,7 +61,8 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Clipmoor ${{ github.ref_name }}
-          releaseBody: See the assets below to download the Windows installer.
+          releaseBody: See the assets below to download the Windows installer (.exe) or the macOS app (.dmg).
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
+          args: ${{ matrix.args }}

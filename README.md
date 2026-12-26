@@ -104,7 +104,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Releasing
 
-Push a tag named `vX.Y.Z`. The [Release workflow](.github/workflows/release.yml) sets the app version from the tag, runs both test suites, builds the installer and creates a **draft** GitHub release with the installer attached. Publish the draft by hand.
+Push a tag named `vX.Y.Z`. The [Release workflow](.github/workflows/release.yml) sets the app version from the tag, runs both test suites on Windows and macOS, and creates a **draft** GitHub release with the Windows installer and a universal macOS `.dmg` attached. The macOS app is signed ad hoc, not notarized, so macOS blocks it on first open until it is allowed in System Settings → Privacy & Security. Publish the draft by hand.
 
 ## Project structure
 
